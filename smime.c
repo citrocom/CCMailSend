@@ -1093,7 +1093,7 @@ int smime_write_signed(const char *data,size_t len)
     ** remove "MIME-Version:" from the header of the entity, it belongs
     ** to the mail header (written below)
     */
-    entity = (char *) malloc(len + 1);
+    entity = (char *) malloc(len + 3);
     if (entity == NULL)
         return(fail(MS_EXIT_SMIME_SIGN,"S/MIME: out of memory"));
     elen = 0;
@@ -1128,13 +1128,19 @@ int smime_write_signed(const char *data,size_t len)
     }
 
     /*
-    ** clear-signed: the CRLF before the boundary belongs to the boundary
-    ** (RFC 1847), it is not part of the signed content
+    ** The signed content ends with exactly one CRLF: after the closing
+    ** boundary of an inner multipart ("--b--\r\n") or after the last line
+    ** of a single part. Exchange Online / Outlook adds this CRLF after an
+    ** inner closing boundary if it is missing, which broke the signature.
+    ** The CRLF before the outer boundary belongs to the boundary (RFC 1847)
+    ** and is written in addition.
     */
+    while (elen >= 2 && entity[elen-2] == '\r' && entity[elen-1] == '\n')
+        elen -= 2;
+    entity[elen++] = '\r';
+    entity[elen++] = '\n';
+    entity[elen] = '\0';
     slen = elen;
-    if (!g_smime_opaque && slen >= 2 &&
-        entity[slen-2] == '\r' && entity[slen-1] == '\n')
-        slen -= 2;
 
     in = BIO_new_mem_buf(entity,(int) slen);
     flags = CMS_BINARY | CMS_PARTIAL | (g_smime_opaque ? 0 : CMS_DETACHED);
@@ -1178,12 +1184,10 @@ int smime_write_signed(const char *data,size_t len)
         put("This is a cryptographically signed message in MIME format.\r\n\r\n");
         (void) snprintf(hbuf,sizeof(hbuf),"------=_smime_%s\r\n",boundary);
         put(hbuf);
-        msock_puts(entity);  /* exactly the signed bytes (+ the CRLF) */
+        msock_puts(entity);  /* exactly the signed bytes */
         if (g_show_attachment_in_log)
             showVerbose("%s",entity);
-        if (slen == elen)
-            msock_puts("\r\n");
-        (void) snprintf(hbuf,sizeof(hbuf),"------=_smime_%s\r\n",boundary);
+        (void) snprintf(hbuf,sizeof(hbuf),"\r\n------=_smime_%s\r\n",boundary);
         put(hbuf);
         put("Content-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\n");
         put("Content-Transfer-Encoding: base64\r\n");
