@@ -44,6 +44,7 @@ password is wrong).
 | 6 | connection lost or no reply from the server after the connection was established (`-read-timeout`) |
 | 7 | host name of the SMTP server could not be resolved (DNS) |
 | 8 | connection timed out: no answer within `-ct` seconds (server down, wrong address or blocked by a firewall) |
+| 9 to 14 | S/MIME signing (`-smime-sign`), see [smime.md](smime.md) |
 
 The first error that is detected determines the code. The codes are also
 listed in `mailsend -help`. For codes 2, 7 and 8 the reason is part of the

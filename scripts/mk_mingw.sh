@@ -88,11 +88,15 @@ PREFIX=$DIR/openssl-win$BITS
 # and the Windows certificate store stay; old or unused algorithms and
 # protocols are not built. -Os and function sections let the linker drop
 # unused code (Makefile.mingw links with --gc-sections).
+# CMS (S/MIME signing, -smime-sign) and DES (3DES encrypted PFX files as
+# exported by older Windows versions) are built for S/MIME
+# ([smime] Markus Debus, created with the help of the AI assistant Claude
+# (Anthropic)).
 SMALL_OPTS="no-docs no-apps no-legacy no-engine no-dso no-module no-comp \
-    no-srp no-ssl3 no-dtls no-ocsp no-cms no-ts no-ct no-srtp no-cmp \
+    no-srp no-ssl3 no-dtls no-ocsp no-ts no-ct no-srtp no-cmp \
     no-http no-camellia no-aria no-sm2 no-quic no-sm3 no-sm4 \
     no-whirlpool no-mdc2 no-rmd160 no-rc2 no-rc4 no-rc5 no-idea \
-    no-seed no-bf no-cast no-des no-gost no-siphash no-scrypt \
+    no-seed no-bf no-cast no-gost no-siphash no-scrypt \
     no-argon2 no-ssl-trace no-sctp no-padlockeng no-capieng \
     no-afalgeng no-ktls no-ec2m no-dsa no-blake2 no-ocb no-siv \
     no-ml-dsa no-slh-dsa no-psk no-ui-console"

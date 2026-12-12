@@ -25,6 +25,7 @@ Measured with the MinGW-w64 GCC 13 cross compiler (Debian), OpenSSL 3.5.9:
 | complete OpenSSL (before) | 6.04 MB | 5.38 MB |
 | complete OpenSSL, with `--gc-sections` | 6.00 MB | |
 | `OPENSSL_SMALL=1` | 3.95 MB | 3.04 MB |
+| `OPENSSL_SMALL=1` with the S/MIME patch (CMS, 3DES) | 4.14 MB | 3.23 MB |
 
 Zipped, the 64 bit exe is about 1.5 MB instead of 2.3 MB.
 
@@ -38,17 +39,20 @@ Stays (everything mailsend uses):
   X25519MLKEM768 that OpenSSL 3.5 offers by default)
 * SHA-1, SHA-2, SHA-3, HMAC, MD5 (for AUTH CRAM-MD5)
 * certificate verification, `-cafile`, the Windows certificate store
+* CMS and 3DES for S/MIME signing (`-smime-sign`, see [smime.md](smime.md);
+  3DES is needed for PFX files exported by older Windows versions). This
+  adds about 170 KB.
 * the default provider, error strings
 
 Left out:
 
-* old or rarely used ciphers and hashes: DES/3DES, RC2, RC4, RC5, IDEA,
+* old or rarely used ciphers and hashes: RC2, RC4, RC5, IDEA,
   SEED, Blowfish, CAST, Camellia, ARIA, SM2/SM3/SM4, GOST, Whirlpool, MDC2,
   RIPEMD-160, BLAKE2, SipHash
 * DSA, binary elliptic curves, ML-DSA and SLH-DSA signatures (not used by
   TLS servers)
 * protocols mailsend does not use: SSLv3, DTLS, QUIC, SRTP, SCTP, PSK, SRP
-* OCSP, CMS, CMP, timestamps, certificate transparency, HTTP client
+* OCSP, CMP, timestamps, certificate transparency, HTTP client
 * engines, loadable modules, the legacy provider, compression, scrypt,
   Argon2, the console UI
 
@@ -84,7 +88,7 @@ OPENSSL_SMALL=1 scripts/mk_mingw.sh ~/mingw-work
 ls -l mailsend-full.exe mailsend.exe
 
 # the small OpenSSL really is small
-grep -c OPENSSL_NO_DES ~/mingw-work/openssl-win64-small/include/openssl/configuration.h  # 2
+grep -c OPENSSL_NO_RC4 ~/mingw-work/openssl-win64-small/include/openssl/configuration.h  # 2
 
 # on Windows: TLS, STARTTLS, Windows certificate store, CRAM-MD5
 mailsend.exe -info -ssl -smtp smtp.gmail.com -port 465
