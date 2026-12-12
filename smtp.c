@@ -1668,6 +1668,44 @@ static int alt_has_other(AltParts *ap)
     return(0);
 }
 
+/* the parts that are not in multipart/alternative or related, then the end */
+static int alt_write_other_parts(const char *boundary)
+{
+    Sll
+        *l;
+    Attachment
+        *a;
+    int
+        rc;
+    for (l = get_oneline_attachment_list(); l; l = l->next)
+    {
+        a = (Attachment *) l->data;
+        if (a && !a->alt_used)
+        {
+            rc = send_oneline_part(a,boundary);
+            RETURN_IF_NOT_ZERO(rc);
+        }
+    }
+    for (l = get_attachment_list(); l; l = l->next)
+    {
+        a = (Attachment *) l->data;
+        if (a && !a->alt_used)
+        {
+            rc = send_attachment(a,boundary);
+            if (rc != 0)
+            {
+                errorMsg("%s (%d) - failed to send attachment %s\n",
+                         MFL,a->file_path);
+                return(-1);
+            }
+            a->alt_used = 1;
+        }
+    }
+    (void) snprintf(buf,bufsz,"\r\n--%s--\r\n",boundary);
+    write_to_socket(buf);
+    return(0);
+}
+
 static int send_mime_alternative(const char *boundary)
 {
     AltParts
@@ -1683,10 +1721,6 @@ static int send_mime_alternative(const char *boundary)
         mixed,
         related,
         rc;
-    Sll
-        *l;
-    Attachment
-        *a;
 
     rc = alt_find_html(&ap);
     RETURN_IF_NOT_ZERO(rc);
@@ -1768,34 +1802,101 @@ static int send_mime_alternative(const char *boundary)
 
     /* 3. the other parts */
     if (mixed)
+        return(alt_write_other_parts(boundary));
+    return(0);
+}
+
+/*
+** [smime] HTML with inline parts (-attach ... with -content-id), signed,
+** without -alt-text: the HTML and the inline parts go into
+** multipart/related (inside multipart/mixed if there are other parts):
+**
+**   multipart/mixed                only if there are other parts
+**     +- multipart/related
+**     |    +- text/html            without file name
+**     |    +- image (Content-ID) ...
+**     +- other -attach / -M parts (PDF etc.)
+**
+** Unsigned mails keep the flat multipart/mixed structure (Exchange shows
+** the images there), but Outlook does not show inline images of a signed
+** multipart/mixed mail.
+*/
+static int smime_use_related(void)
+{
+    Sll
+        *l;
+    Attachment
+        *a;
+    int
+        html = 0;
+    if (!g_smime_sign || *g_alt_text != '\0' ||
+        get_msg_body_attachment_list() || get_embed_image_attachment_list() ||
+        *g_content_type != '\0')
+        return(0);
+    for (l = get_attachment_list(); l; l = l->next)
     {
-        for (l = get_oneline_attachment_list(); l; l = l->next)
-        {
-            a = (Attachment *) l->data;
-            if (a && !a->alt_used)
-            {
-                rc = send_oneline_part(a,boundary);
-                RETURN_IF_NOT_ZERO(rc);
-            }
-        }
-        for (l = get_attachment_list(); l; l = l->next)
-        {
-            a = (Attachment *) l->data;
-            if (a && !a->alt_used)
-            {
-                rc = send_attachment(a,boundary);
-                if (rc != 0)
-                {
-                    errorMsg("%s (%d) - failed to send attachment %s\n",
-                             MFL,a->file_path);
-                    return(-1);
-                }
-                a->alt_used = 1;
-            }
-        }
-        (void) snprintf(buf,bufsz,"\r\n--%s--\r\n",boundary);
+        a = (Attachment *) l->data;
+        if (a && is_html(a->mime_type) && a->content_id == NULL &&
+            a->content_disposition &&
+            mutilsStrncasecmp(a->content_disposition,"inline",6) == 0)
+            html = 1;
+    }
+    for (l = get_oneline_attachment_list(); l; l = l->next)
+    {
+        a = (Attachment *) l->data;
+        if (a && is_html(a->mime_type))
+            html = 1;
+    }
+    return(html && alt_has_related());
+}
+
+static int send_mime_related(const char *boundary)
+{
+    AltParts
+        ap;
+    char
+        rel_b[17];
+    int
+        mixed,
+        rc;
+
+    rc = alt_find_html(&ap);
+    RETURN_IF_NOT_ZERO(rc);
+    mixed = alt_has_other(&ap);
+    showVerbose("S/MIME: HTML %s with multipart/related%s\n",
+                ap.html_attach ? ap.html_attach->file_path : "-M",
+                mixed ? ", inside multipart/mixed" : "");
+
+    write_to_socket("MIME-Version: 1.0\r\n");
+    memset(rel_b,0,sizeof(rel_b));
+    mutilsGenerateMIMEBoundary(rel_b,sizeof(rel_b));
+    if (mixed)
+    {
+        (void) snprintf(buf,bufsz,
+                "Content-Type: multipart/mixed; boundary=\"%s\"\r\n\r\n"
+                "This is a multi-part message in MIME format.\r\n",boundary);
+        write_to_socket(buf);
+        (void) snprintf(buf,bufsz,
+                "\r\n--%s\r\nContent-Type: multipart/related; type=\"text/html\";"
+                " boundary=\"%s\"\r\n",boundary,rel_b);
         write_to_socket(buf);
     }
+    else
+    {
+        (void) snprintf(buf,bufsz,
+                "Content-Type: multipart/related; type=\"text/html\";"
+                " boundary=\"%s\"\r\n\r\n"
+                "This is a multi-part message in MIME format.\r\n",rel_b);
+        write_to_socket(buf);
+    }
+    rc = alt_write_html(&ap,rel_b);
+    RETURN_IF_NOT_ZERO(rc);
+    rc = alt_write_related_parts(rel_b);
+    RETURN_IF_NOT_ZERO(rc);
+    (void) snprintf(buf,bufsz,"\r\n--%s--\r\n",rel_b);
+    write_to_socket(buf);
+    if (mixed)
+        return(alt_write_other_parts(boundary));
     return(0);
 }
 
@@ -2049,6 +2150,14 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
         if (*g_alt_text != '\0')
         {
             rc = send_mime_alternative(boundary);
+            RETURN_IF_NOT_ZERO(rc);
+            goto done;
+        }
+
+        /* [smime] signed HTML with inline images: multipart/related */
+        if (smime_use_related())
+        {
+            rc = send_mime_related(boundary);
             RETURN_IF_NOT_ZERO(rc);
             goto done;
         }
