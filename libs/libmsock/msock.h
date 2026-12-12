@@ -83,6 +83,10 @@ int    msock_gets(char *buf,size_t bufsiz, int connect_timeout);
 int    msock_puts(char *str);
 void   msock_set_data_mode(int on); /* /new */
 int    msock_write_failed(void);
+/* [smime] capture msock_puts() output in memory instead of sending it */
+int    msock_capture_start(void);
+char   *msock_capture_end(size_t *len);
+int    msock_capture_active(void);
 void   msock_set_timeouts(SOCKET sock_fd,int timeout);
 /* message hook: level is MSOCK_MSG_ERROR or MSOCK_MSG_DEBUG */
 #define MSOCK_MSG_DEBUG 0

@@ -49,8 +49,8 @@ DEFINES= $(INCLUDES) $(DEFS) -DHAVE_STRING_H=1 -DHAVE_STDLIB_H=1 \
 CFLAGS= @CFLAGS@ $(DEFINES)
 LIBS=$(MSOCK_LIB) $(SLL_LIB) $(MUTILS_LIB) $(OPENSSL_LIBS) @LIBS@
 
-SRCS = main.c smtp.c utils.c setget.c examples.c
-OBJS = main.o smtp.o utils.o setget.o examples.o
+SRCS = main.c smtp.c utils.c setget.c examples.c smime.c
+OBJS = main.o smtp.o utils.o setget.o examples.o smime.o
 
 .c.o:
 	rm -f $@

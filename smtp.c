@@ -610,6 +610,21 @@ int process_oneline_messages(const char *boundary)
 */
 static int send_oneline_part(Attachment *a,const char *boundary)
 {
+    /*
+    ** [smime] when signing, only 7bit safe encodings: text in
+    ** quoted-printable, everything else in base64 (see smime.c)
+    */
+    const char
+        *cte = a->content_transfer_encoding;
+    if (g_smime_sign &&
+        strncmp(cte,"base64",6) != 0 &&
+        mutilsStrncasecmp((char *) cte,"quoted-printable",16) != 0)
+    {
+        if (a->mime_type && mutilsStrncasecmp(a->mime_type,"text/",5) == 0)
+            cte = "quoted-printable";
+        else
+            cte = "base64";
+    }
     {
         (void) snprintf(buf, bufsz, "\r\n--%s\r\n",boundary);
         write_to_socket(buf);
@@ -630,18 +645,29 @@ static int send_oneline_part(Attachment *a,const char *boundary)
         write_to_socket(buf);
 
         /* add encoding type if needed */
-        if (strncmp(a->content_transfer_encoding,"none",4) != 0)
+        if (strncmp(cte,"none",4) != 0)
         {
             (void) snprintf(buf, bufsz, "Content-Transfer-Encoding: %s\r\n\r\n",
-                    a->content_transfer_encoding);
+                    cte);
             write_to_socket(buf);
         }
 
         
-        if (strncmp(a->content_transfer_encoding,"base64",6) == 0)
+        if (strncmp(cte,"base64",6) == 0)
         {
             /* encode the message to base 64 and write to socket */
             encode2base64andwrite2socket(a->oneline_msg);
+        }
+        else if (g_smime_sign &&
+                 mutilsStrncasecmp((char *) cte,"quoted-printable",16) == 0)
+        {
+            /* [smime] */
+            char
+                *qp = qp_encode(a->oneline_msg,strlen(a->oneline_msg),NULL);
+            if (qp == NULL)
+                return(-1);
+            write_to_socket(qp);
+            free(qp);
         }
         else
         {
@@ -649,7 +675,7 @@ static int send_oneline_part(Attachment *a,const char *boundary)
             ** no encoding type, so last \r\n was no added, we must
             ** add it or some mailer will thing the mail is invalid
             */
-            if (strncmp(a->content_transfer_encoding,"none",4) == 0)
+            if (strncmp(cte,"none",4) == 0)
             {
                 write_to_socket("\r\n");
             }
@@ -704,6 +730,80 @@ int include_msg_body(void)
 
     (void) snprintf(buf,bufsz,"MIME-Version: 1.0\r\n");
     write_to_socket(buf);
+
+    if (g_smime_sign)
+    {
+        /*
+        ** [smime] signing: the file is encoded (text: quoted-printable,
+        ** other types: base64), raw 8bit text would break the signature
+        */
+        int
+            is_text = mutilsStrncasecmp(mime_type,"text/",5) == 0;
+        FILE
+            *bfp;
+        if (is_text && a->charset && strcmp(a->charset,"none") != 0)
+            (void) snprintf(buf,bufsz,"Content-Type: %s; charset=%s\r\n",
+                            mime_type,a->charset);
+        else
+            (void) snprintf(buf,bufsz,"Content-Type: %s\r\n",mime_type);
+        write_to_socket(buf);
+        (void) snprintf(buf,bufsz,"Content-Transfer-Encoding: %s\r\n\r\n",
+                        is_text ? "quoted-printable" : "base64");
+        write_to_socket(buf);
+        if (is_text)
+        {
+            char
+                *text = read_text_file(a->file_path,64 * 1024 * 1024),
+                *qp;
+            if (text == NULL)
+            {
+                errorMsg("Could not read message body file: %s",a->file_path);
+                return(-1);
+            }
+            qp = qp_encode(text,strlen(text),NULL);
+            free(text);
+            if (qp == NULL)
+                return(-1);
+            write_to_socket(qp);
+            free(qp);
+        }
+        else
+        {
+            FILE
+                *tfp;
+            char
+                tmpf[MUTILS_PATH_MAX];
+            memset(tmpf,0,sizeof(tmpf));
+            bfp = fopen(a->file_path,"rb");
+            if (bfp == NULL)
+            {
+                errorMsg("Could not open message body file: %s",a->file_path);
+                return(-1);
+            }
+            tfp = mutils_get_tempfileFP(tmpf,sizeof(tmpf)-1);
+            if (tfp == NULL)
+            {
+                (void) fclose(bfp);
+                errorMsg("Could not create temp file (%s)",ERR_STR);
+                return(-1);
+            }
+            mutilsBase64Encode(bfp,tfp);
+            (void) fclose(bfp);
+            (void) fclose(tfp);
+            tfp = fopen(tmpf,"r");
+            if (tfp == NULL)
+            {
+                unlink(tmpf);
+                return(-1);
+            }
+            while (fgets(buf,bufsz,tfp))
+                write_to_socket(buf);
+            (void) fclose(tfp);
+            unlink(tmpf);
+        }
+        write_to_socket("\r\n");
+        return(0);
+    }
 
     if (a->charset && strcmp(a->charset,"none") != 0)
     {
@@ -828,6 +928,34 @@ static Attachment *get_encoded_attachment(Attachment *a)
         }
         return(a);
     }
+    /* [smime] quoted-printable (only used when signing, see smime.c) */
+    if (g_smime_sign &&
+        mutilsStrncasecmp(a->content_transfer_encoding,"quoted-printable",16) == 0)
+    {
+        tfp_write = mutils_get_tempfileFP(a->mime_tmpfile,sizeof(a->mime_tmpfile)-1);
+        if (tfp_write == NULL)
+        {
+            errorMsg("%s (%d) - Could not create temp file for MIME (%s)",
+                    MFL,
+                    ERR_STR);
+            return(NULL);
+        }
+        if (qp_encode_file(a->file_path,tfp_write) != 0)
+        {
+            (void) fclose(tfp_write);
+            unlink(a->mime_tmpfile);
+            return(NULL);
+        }
+        (void) fclose(tfp_write);
+        a->fp_read = fopen(a->mime_tmpfile, "r");
+        if (a->fp_read == (FILE *) NULL)
+        {
+            unlink(a->mime_tmpfile);
+            return(NULL);
+        }
+        return(a);
+    }
+
     /* no tmp file */
     memset(a->mime_tmpfile, 0, sizeof(a->mime_tmpfile));
     
@@ -1383,6 +1511,18 @@ static int alt_write_text_part(const char *boundary,const char *mime_type,
         (void) snprintf(buf,bufsz,"Content-Type: %s\r\n",mime_type);
     write_to_socket(buf);
     write_to_socket("Content-Disposition: inline\r\n");
+    if (g_smime_sign)
+    {
+        /* [smime] text parts in quoted-printable when signing */
+        char
+            *qp = qp_encode(text,strlen(text),NULL);
+        if (qp == NULL)
+            return(-1);
+        write_to_socket("Content-Transfer-Encoding: quoted-printable\r\n\r\n");
+        write_to_socket(qp);
+        free(qp);
+        return(0);
+    }
     write_to_socket("Content-Transfer-Encoding: base64\r\n\r\n");
     return(encode2base64andwrite2socket(text));
 }
@@ -1675,6 +1815,11 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
     int
         newline_before;
 
+    char
+        *stdin_text = NULL;     /* [smime] text from stdin when signing */
+    size_t
+        stdin_len = 0;
+
     Sll
         *oneline_attachment_list,
         *attachment_list,
@@ -1881,6 +2026,17 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
     msock_puts(buf);
     showVerbose("%s",buf);
 
+    /*
+    ** [smime] signing: from here on the MIME entity is collected in memory
+    ** (msock capture) and sent signed at "done:"; the headers above stay
+    ** outside of the signature
+    */
+    if (g_smime_sign)
+    {
+        smime_fix_encodings();
+        msock_capture_start();
+    }
+
     if (is_mime)
     {
         int
@@ -1900,7 +2056,10 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
         /* if msg body file is specified, include and return */
         if (msg_body_file)
         {
-            return (include_msg_body());
+            /* [smime] continue at "done:" (was: return) */
+            rc = include_msg_body();
+            RETURN_IF_NOT_ZERO(rc);
+            goto done;
         }
 
         rc = print_content_type_header(boundary);
@@ -1942,7 +2101,23 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
 #endif /* WINNT */
 
         newline_before=1;
+        if (g_smime_sign)
+        {
+            /*
+            ** [smime] signing: the text becomes a MIME text/plain part in
+            ** quoted-printable, collected in stdin_text
+            */
+            msock_puts("MIME-Version: 1.0\r\n");
+            (void) snprintf(buf,sizeof(buf)-1,
+                    "Content-Type: text/plain; charset=%s\r\n"
+                    "Content-Transfer-Encoding: quoted-printable\r\n\r\n",
+                    *g_charset ? g_charset : "utf-8");
+            msock_puts(buf);
+        }
+        else
+        {
         msock_puts("\r\n"); /* RFC822 sec 3.1 */
+        }
         showVerbose("\r\n");
         /*
         ** Read at most 1021 chars per chunk (as before), so that there is
@@ -1977,7 +2152,24 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
 
             /* vinicio qmail fix: always terminate with CRLF */
             (void) strcat(mbuf,"\r\n");
-            if (msock_puts(mbuf) < 0)
+            if (g_smime_sign)
+            {
+                /* [smime] collect, encoded at the end */
+                size_t
+                    ml = strlen(mbuf);
+                char
+                    *nt = (char *) realloc(stdin_text,stdin_len + ml + 1);
+                if (nt == NULL)
+                {
+                    errorMsg("Out of memory reading the message");
+                    free(stdin_text);
+                    return(-1);
+                }
+                stdin_text = nt;
+                memcpy(stdin_text + stdin_len,mbuf,ml + 1);
+                stdin_len += ml;
+            }
+            else if (msock_puts(mbuf) < 0)
             {
                 errorMsg("Could not write message body to server");
                 set_exit_code(MS_EXIT_CONNLOST);
@@ -1989,11 +2181,44 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
             if (break_out == 1)
             {
                 log_stderr(" Breaking out\n");
-                return (0);
+                /* [smime] an incomplete text is not signed and sent */
+                return (g_smime_sign ? -1 : 0);
             }
+        }
+        if (g_smime_sign)
+        {
+            /* [smime] stdin text in quoted-printable */
+            char
+                *qp = qp_encode(stdin_text ? stdin_text : "",stdin_len,NULL);
+            free(stdin_text);
+            stdin_text = NULL;
+            if (qp == NULL)
+                return(-1);
+            msock_puts(qp);
+            free(qp);
         }
     }
 done:
+    free(stdin_text);
+    if (g_smime_sign)
+    {
+        /* [smime] sign the collected MIME entity and send it */
+        size_t
+            dlen = 0;
+        char
+            *data = msock_capture_end(&dlen);
+        int
+            src;
+        if (data == NULL)
+        {
+            errorMsg("S/MIME: out of memory collecting the message");
+            set_exit_code(MS_EXIT_SMIME_SIGN);
+            return(-1);
+        }
+        src = smime_write_signed(data,dlen);
+        free(data);
+        return(src);
+    }
 
     return (0);
 }
@@ -2537,6 +2762,11 @@ MailFrom:
         goto cleanup;
 
     rc=smtpMail(sfd,to,cc,bcc,from,rrr,rt,sub,attach_file,txt_msg_file,the_msg,is_mime,add_dateh);
+    if (msock_capture_active())
+    {
+        /* [smime] error while collecting the message: drop it */
+        free(msock_capture_end(NULL));
+    }
     if (rc != 0)
         goto cleanup;
 

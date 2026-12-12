@@ -211,10 +211,30 @@ EXTERN int g_force;
 #define MS_EXIT_CONNLOST    6   /* connection lost / no reply (timeout) */
 #define MS_EXIT_DNS         7   /* host name could not be resolved */
 #define MS_EXIT_CONNTIMEOUT 8   /* connect timeout (-ct), no answer */
+/*
+** [smime] S/MIME signing (-smime-sign, smime.c) by Markus Debus, CITRO
+** Computer, created with the help of the AI assistant Claude (Anthropic)
+*/
+#define MS_EXIT_SMIME_CERT  9   /* certificate/key file missing or unreadable */
+#define MS_EXIT_SMIME_PASS  10  /* wrong or missing password for the key */
+#define MS_EXIT_SMIME_KEY   11  /* key does not match the certificate */
+#define MS_EXIT_SMIME_DATE  12  /* certificate expired or not yet valid */
+#define MS_EXIT_SMIME_FROM  13  /* From address not in the certificate */
+#define MS_EXIT_SMIME_SIGN  14  /* signing failed */
 EXTERN int g_exit_code;
 EXTERN char g_exit_reason[256];   /* reason of g_exit_code for the log */
 EXTERN int  g_tls_verify;                    /* 1: verify server certificate (default) */
 EXTERN char g_cafile[MUTILS_PATH_MAX];       /* optional CA bundle (PEM) for verification */
+
+/* [smime] S/MIME signing options */
+EXTERN int  g_smime_sign;                    /* -smime-sign */
+EXTERN int  g_smime_opaque;                  /* -smime-opaque */
+EXTERN int  g_smime_no_from_check;           /* -smime-no-from-check */
+EXTERN char g_smime_cert[MUTILS_PATH_MAX];   /* -smime-cert (PFX/P12 or PEM) */
+EXTERN char g_smime_key[MUTILS_PATH_MAX];    /* -smime-key (PEM) */
+EXTERN char g_smime_chain[MUTILS_PATH_MAX];  /* -smime-chain (PEM) */
+EXTERN char g_smime_pass_file[MUTILS_PATH_MAX]; /* -smime-pass-file */
+EXTERN char g_smime_pass[256];               /* -smime-pass */
 
 
 typedef struct _Address
@@ -298,6 +318,13 @@ char        *html_to_text(const char *html,const char *charset);
 char        *read_text_file(const char *path,size_t max_size);
 char        *ms_strdup0(const char *s);
 int         alt_text_check(void); /* new: HTML part for -alt-text found? */
+/* [smime] S/MIME signing (smime.c) */
+int         smime_prepare(const char *from);
+int         smime_write_signed(const char *data,size_t len);
+void        smime_cleanup(void);
+void        smime_fix_encodings(void);
+char        *qp_encode(const char *in,size_t len,size_t *out_len);
+int         qp_encode_file(const char *path,FILE *out);
 int         addAddressToList(char *a,char *label);
 TheMail     *initTheMail(void);
 Address     *newAddress(void);

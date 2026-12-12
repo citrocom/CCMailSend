@@ -2,6 +2,7 @@
 /* muquit@Aug-20-2005  Mar 01  Eastern Standard Time 2001 */
 
 #include "msock.h"
+#include <stdlib.h> /* [smime] realloc() for the capture buffer */
 #include <stdarg.h> /* for msock_msg() */
 
 #ifdef HAVE_OPENSSL
@@ -984,6 +985,111 @@ static int msock_write_raw(char *str, size_t count)
     return(n);
 }
 
+/*
+** [smime] Capture mode for S/MIME signing (Markus Debus, CITRO Computer,
+** created with the help of the AI assistant Claude (Anthropic)).
+** While active, msock_puts() appends to a memory buffer instead of
+** writing to the socket. Bare LF is stored as CRLF (as in DATA mode), so
+** the buffer holds exactly the canonical form that is signed. There is
+** no dot-stuffing here: that is done when the signed result is sent.
+*/
+static int    s_capture = 0;
+static int    s_cap_failed = 0;
+static int    s_cap_last_cr = 0;
+static char   *s_cap_buf = NULL;
+static size_t s_cap_len = 0;
+static size_t s_cap_size = 0;
+
+static int cap_append(const char *p,size_t n)
+{
+    if (s_cap_failed)
+        return(-1);
+    if (s_cap_len + n + 1 > s_cap_size)
+    {
+        size_t
+            nsz = s_cap_size ? s_cap_size : 65536;
+        char
+            *nb;
+        while (s_cap_len + n + 1 > nsz)
+            nsz *= 2;
+        nb = (char *) realloc(s_cap_buf,nsz);
+        if (nb == NULL)
+        {
+            s_cap_failed = 1;
+            return(-1);
+        }
+        s_cap_buf = nb;
+        s_cap_size = nsz;
+    }
+    memcpy(s_cap_buf + s_cap_len,p,n);
+    s_cap_len += n;
+    s_cap_buf[s_cap_len] = '\0';
+    return(0);
+}
+
+int msock_capture_start(void)
+{
+    free(s_cap_buf);
+    s_cap_buf = NULL;
+    s_cap_len = s_cap_size = 0;
+    s_cap_failed = 0;
+    s_cap_last_cr = 0;
+    s_capture = 1;
+    return(0);
+}
+
+int msock_capture_active(void)
+{
+    return(s_capture);
+}
+
+/*
+** Stop capturing. Returns the malloc'ed buffer (NUL terminated, caller
+** must free it) and its length, NULL if out of memory or nothing was
+** captured.
+*/
+char *msock_capture_end(size_t *len)
+{
+    char
+        *b = s_cap_buf;
+    int
+        failed = s_cap_failed;
+    s_capture = 0;
+    s_cap_buf = NULL;
+    if (len)
+        *len = failed ? 0 : s_cap_len;
+    s_cap_len = s_cap_size = 0;
+    s_cap_failed = 0;
+    if (failed)
+    {
+        free(b);
+        return(NULL);
+    }
+    return(b);
+}
+
+static int cap_puts(const char *str)
+{
+    const char
+        *seg = str,
+        *p;
+    for (p = str; *p != '\0'; p++)
+    {
+        if (*p == '\n' && ! s_cap_last_cr)
+        {
+            if (p > seg && cap_append(seg,(size_t) (p - seg)) != 0)
+                return(-1);
+            if (cap_append("\r",1) != 0)
+                return(-1);
+            seg = p;
+        }
+        s_cap_last_cr = (*p == '\r');
+    }
+    if (p > seg && cap_append(seg,(size_t) (p - seg)) != 0)
+        return(-1);
+    return((int) (p - str));
+}
+
 /* must be called after msock_set_socket() */
 /* must be called after msock_set_ssl() if SSL is on */
 int msock_puts(char *str)
@@ -996,6 +1102,9 @@ int msock_puts(char *str)
 
     if (str == NULL)
         return(-1);
+
+    if (s_capture)
+        return(cap_puts(str)); /* [smime] */
 
     len = strlen(str);
     if (! s_data_mode)

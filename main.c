@@ -10,6 +10,10 @@
 **  Development History:
 **      who                  when           why
 **      muquit@muquit.com    Mar-23-2001    first cut
+**      m.debus@citro-computer.de  Dec-12-2026
+**                           [smime] S/MIME signing (-smime-sign ...) by
+**                           Markus Debus, CITRO Computer, created with the
+**                           help of the AI assistant Claude (Anthropic)
 */
 
 #define __MAIN__    1
@@ -147,6 +151,20 @@ static void usage(void)
 "  -starttls             - use STARTTLS (mandatory: abort if not available)",
 "  -cafile file          - verify server certificate against CAs in PEM file",
 "  -no-verify            - do NOT verify the server certificate (insecure!)",
+/* [smime] S/MIME signing */
+"  -smime-sign           - sign the mail with S/MIME (see doc/smime.md)",
+"  -smime-cert file      - certificate and key: PFX/P12 or PEM",
+"  -smime-key file       - private key (PEM), if not in -smime-cert",
+"  -smime-chain file     - intermediate certificates to include (PEM, or",
+"                          one certificate in DER format, .cer)",
+"  -smime-pass-file file - password of the key: first line of the file",
+"  -smime-pass password  - password of the key (visible in the process",
+"                          list, better use -smime-pass-file or the",
+"                          environment variable MAILSEND_SMIME_PASS)",
+"  -smime-opaque         - opaque-signed (application/pkcs7-mime) instead",
+"                          of clear-signed (multipart/signed)",
+"  -smime-no-from-check  - only warn if the From address is not in the",
+"                          certificate (default: abort with exit code 13)",
 "  -auth                 - try CRAM-MD5,LOGIN,PLAIN in that order",
 "  -auth-cram-md5        - use AUTH CRAM-MD5 authentication",
 "  -auth-plain           - use AUTH PLAIN authentication",
@@ -180,6 +198,8 @@ static void usage(void)
     (void) fprintf(stdout,
 " Environment variables:\n"
 "  SMTP_USER_PASS for plain text password (-pass)\n"
+"  MAILSEND_SMIME_PASS for the password of the S/MIME key\n"
+"  (order: -smime-pass-file, -smime-pass, MAILSEND_SMIME_PASS)\n"
 "\n"
 " Exit codes:\n"
 "  0  mail accepted by the server\n"
@@ -195,6 +215,12 @@ static void usage(void)
 "  7  host name of the SMTP server could not be resolved (DNS)\n"
 "  8  connection timed out: no answer within -ct seconds (server down,\n"
 "     wrong address or blocked by a firewall)\n"
+"  9  S/MIME: certificate or key file missing or not readable\n"
+" 10  S/MIME: wrong or missing password for the key\n"
+" 11  S/MIME: private key does not match the certificate\n"
+" 12  S/MIME: certificate expired or not yet valid\n"
+" 13  S/MIME: From address is not in the certificate\n"
+" 14  S/MIME: signing failed\n"
 "\n"
 " Codes 2, 7 and 8 mean \"could not connect\". The reason is also shown\n"
 " in the error message and in the last line of the log file (-log):\n"
@@ -327,6 +353,8 @@ static void log_command_line(int argc,char **argv)
         a = mask_next ? "*****" : argv[i];
         /* -pass is also accepted as -pa... (see option parsing) */
         mask_next = (argv[i][0] == '-' && strncmp("pa",argv[i] + 1,2) == 0);
+        if (argv[i][0] == '-' && strcmp(argv[i] + 1,"smime-pass") == 0)
+            mask_next = 1; /* [smime] */
         len = strlen(line);
         if (len + strlen(a) + 4 >= sizeof(line))
             break;
@@ -596,6 +624,15 @@ int main(int argc,char **argv)
     g_force = MUTILS_FALSE;
     g_tls_verify = 1; /* verify server certificate by default */
     memset(g_cafile, 0, sizeof(g_cafile));
+    /* [smime] */
+    g_smime_sign = 0;
+    g_smime_opaque = 0;
+    g_smime_no_from_check = 0;
+    memset(g_smime_cert, 0, sizeof(g_smime_cert));
+    memset(g_smime_key, 0, sizeof(g_smime_key));
+    memset(g_smime_chain, 0, sizeof(g_smime_chain));
+    memset(g_smime_pass_file, 0, sizeof(g_smime_pass_file));
+    memset(g_smime_pass, 0, sizeof(g_smime_pass));
 
     memset(g_log_file,0,sizeof(g_log_file));
     memset(g_username,0,sizeof(g_username));
@@ -1330,7 +1367,60 @@ int main(int argc,char **argv)
 
             case 's':
             {
-                if (strncmp("smtp",option+1,3) == 0)
+                /* [smime] S/MIME signing options */
+                if (strncmp("smime-",option+1,6) == 0)
+                {
+                    const char
+                        *o = option + 7;
+                    char
+                        *dst = NULL;
+                    size_t
+                        dsz = 0;
+                    if (*option != '-')
+                    {
+                        /* +smime-... is ignored like other +options */
+                    }
+                    else if (strcmp(o,"sign") == 0)
+                        g_smime_sign = 1;
+                    else if (strcmp(o,"opaque") == 0)
+                        g_smime_opaque = 1;
+                    else if (strcmp(o,"no-from-check") == 0)
+                        g_smime_no_from_check = 1;
+                    else if (strcmp(o,"cert") == 0)
+                        dst = g_smime_cert, dsz = sizeof(g_smime_cert);
+                    else if (strcmp(o,"key") == 0)
+                        dst = g_smime_key, dsz = sizeof(g_smime_key);
+                    else if (strcmp(o,"chain") == 0)
+                        dst = g_smime_chain, dsz = sizeof(g_smime_chain);
+                    else if (strcmp(o,"pass-file") == 0)
+                        dst = g_smime_pass_file, dsz = sizeof(g_smime_pass_file);
+                    else if (strcmp(o,"pass") == 0)
+                        dst = g_smime_pass, dsz = sizeof(g_smime_pass);
+                    else
+                    {
+                        errorMsg("Unknown option %s",option);
+                        rc = 1;
+                        goto ExitProcessing;
+                    }
+                    if (dst != NULL)
+                    {
+                        i++;
+                        if (i == argc || *argv[i] == '\0')
+                        {
+                            errorMsg("Missing value with %s",option);
+                            rc = 1;
+                            goto ExitProcessing;
+                        }
+                        if (strlen(argv[i]) >= dsz)
+                        {
+                            errorMsg("Value of %s is too long",option);
+                            rc = 1;
+                            goto ExitProcessing;
+                        }
+                        mutilsSafeStrcpy(dst,argv[i],(int) dsz - 1);
+                    }
+                }
+                else if (strncmp("smtp",option+1,3) == 0)
                 {
                     if (*option == '-')
                     {
@@ -1869,6 +1959,25 @@ int main(int argc,char **argv)
         goto ExitProcessing;
     }
 
+    /*
+    ** [smime] load and check certificate and key before connecting, so
+    ** that a wrong password etc. never leaves a half sent mail
+    */
+    if (!g_smime_sign &&
+        (*g_smime_cert || *g_smime_key || *g_smime_chain ||
+         *g_smime_pass_file || *g_smime_pass || g_smime_opaque ||
+         g_smime_no_from_check))
+    {
+        errorMsg("S/MIME options need -smime-sign");
+        rc = 1;
+        goto ExitProcessing;
+    }
+    if (g_smime_sign && smime_prepare(from) != 0)
+    {
+        rc = g_exit_code ? g_exit_code : MS_EXIT_USAGE;
+        goto ExitProcessing;
+    }
+
 #ifdef UNIX
     signal(SIGPIPE,SIG_IGN);
 #endif /* UNIX */
@@ -1930,6 +2039,8 @@ int main(int argc,char **argv)
     }
 
 ExitProcessing:
+    smime_cleanup(); /* [smime] */
+    memset(g_smime_pass, 0, sizeof(g_smime_pass));
     log_finish(rc); /* last line: "Finished, exit code N" */
     close_log();
     return (rc);
