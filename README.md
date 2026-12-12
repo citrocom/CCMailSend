@@ -5,11 +5,11 @@
 >
 > This branch (`citro`) is upstream [muquit/mailsend](https://github.com/muquit/mailsend) v1.20
 > plus the patches below. The patches were offered to the author; each one is also available
-> separately as branch `feature/1-connection` … `feature/9-small-windows-build`.
+> separately as branch `feature/1-connection` … `feature/10-smime`.
 > The rest of this README is the original documentation by Muhammad Muquit.
 >
 > **Download:** signed Windows builds (x64/x86, runs on Windows 7 SP1 and later) under
-> [Release v1.20-citro1](https://github.com/citrocom/mailsend/releases/tag/v1.20-citro1)
+> [Releases](https://github.com/citrocom/mailsend/releases); changes per version in [doc/ChangeLog-citro.md](doc/ChangeLog-citro.md)
 >
 > | # | Change | Documentation |
 > |---|---|---|
@@ -22,6 +22,7 @@
 > | 7 | New option `-alt-text file\|auto`: plain text version of HTML mails, also with inline images | [doc/alt-text.md](doc/alt-text.md) |
 > | 8 | Compiler format string checks | [doc/format-checks.md](doc/format-checks.md) |
 > | 9 | Smaller Windows build (reduced OpenSSL, about 4 MB instead of 6 MB) | [doc/small-windows-build.md](doc/small-windows-build.md) |
+> | 10 | S/MIME signing (`-smime-sign`): text, HTML, inline images and attachments, PFX or PEM certificates | [doc/smime.md](doc/smime.md) |
 >
 > Changes by Markus Debus, CITRO Computer, created with the help of the AI assistant Claude (Anthropic).
 
