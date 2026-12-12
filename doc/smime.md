@@ -107,6 +107,29 @@ encoding:
 
 All line ends are CRLF. Without `-smime-sign` nothing changes.
 
+## Structure of a signed HTML mail
+
+Outlook does not show inline images of a signed mail when the HTML and
+the images are parts of a flat `multipart/mixed` (as mailsend builds it
+for `-attach mail.html,text/html,i` plus `-content-id` images). When
+signing, the HTML and the inline parts with Content-ID therefore go into
+`multipart/related` (the HTML part without file name), other attachments
+stay in `multipart/mixed`:
+
+```
+multipart/signed
+  +- multipart/mixed                only if there are other attachments
+  |    +- multipart/related
+  |    |    +- text/html
+  |    |    +- image/png  Content-ID: <logo>
+  |    +- application/pdf
+  +- application/pkcs7-signature    smime.p7s
+```
+
+With `-alt-text` the structure of [alt-text.md](alt-text.md) is used.
+`-content-id` applies to all following `-attach`, so give it right before
+the image and attach the image last.
+
 ## Examples
 
 Windows, HTML mail with an inline logo and a PDF, via a local SMTP proxy:
