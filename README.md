@@ -5,7 +5,7 @@
 >
 > This branch (`citro`) is upstream [muquit/mailsend](https://github.com/muquit/mailsend) v1.20
 > plus the patches below. The patches were offered to the author; each one is also available
-> separately as branch `feature/1-connection` … `feature/11-related`.
+> separately as branch `feature/1-connection` … `feature/12-content-id`.
 > The rest of this README is the original documentation by Muhammad Muquit.
 >
 > **Download:** signed Windows builds (x64/x86, runs on Windows 7 SP1 and later) under
@@ -24,6 +24,7 @@
 > | 9 | Smaller Windows build (reduced OpenSSL, about 4 MB instead of 6 MB) | [doc/small-windows-build.md](doc/small-windows-build.md) |
 > | 10 | S/MIME signing (`-smime-sign`): text, HTML, inline images and attachments, PFX or PEM certificates | [doc/smime.md](doc/smime.md) |
 > | 11 | HTML mails with inline images (`-content-id`) as multipart/related: the logo is shown in the text in every mail program | [doc/related.md](doc/related.md) |
+> | 12 | `-content-id` applies to the next `-attach` only, warnings for unused or duplicate Content-IDs | [doc/content-id.md](doc/content-id.md) |
 >
 > Changes by Markus Debus, CITRO Computer, created with the help of the AI assistant Claude (Anthropic).
 
@@ -158,7 +159,8 @@ Please look at [ChangeLog](ChangeLog.md) for what has changed in the current ver
   -enc-type type        - encoding type. base64, 8bit, 7bit etc.
                           Default is base64. Special type is "none"
   -aname name           - name of the attachment. Default is filename
-  -content-id id        - content-id in the attachment
+  -content-id id        - content-id of the next -attach only. Give it
+                          right before the -attach of the image
   -mime-type type       - MIME type
   -dispostion val       - "attachment" or "inline". Default is "attachment"
   -attach file,mime_type,[i/a] (i=inline,a=attachment)

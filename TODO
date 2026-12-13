@@ -7,12 +7,12 @@ Done
 - encoding type for one line messages (-enc-type before -M)
 - HTML with inline images (-content-id) as multipart/related, signed and
   unsigned (patch 11, doc/related.md)
+- -content-id applies to the next -attach only, warnings for unused and
+  duplicate Content-IDs (patch 12, doc/content-id.md)
 
 Open
 - S/MIME: certificate from the Windows certificate store by thumbprint
   (-smime-thumbprint), for non-exportable keys (smart card, token, cloud)
 - S/MIME: encryption (enveloped-data, needs the receiver's certificate)
-- -content-id applies to all following -attach: reset it after one
-  attachment, or document it better
 - S/MIME: the whole message is kept in memory while signing; stream
   large attachments instead

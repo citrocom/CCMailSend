@@ -20,6 +20,11 @@ author). The changes of the official versions are in
   unsigned: the logo is shown in the text in every mail program, the HTML
   part has no file name any more. See [related.md](related.md). Branch
   `feature/11-related`.
+* `-content-id` applies to the next `-attach` only (before: to all
+  following `-attach`, so a PDF after the logo got the same Content-ID).
+  Warnings for a `-content-id` without `-attach` and for duplicate
+  Content-IDs. See [content-id.md](content-id.md). Branch
+  `feature/12-content-id`.
 * Windows build: the small OpenSSL keeps CMS and 3DES (for S/MIME), the
   exe is about 170 KB larger (x64 4.1 MB, x86 3.2 MB).
 
