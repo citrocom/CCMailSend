@@ -5,7 +5,7 @@ mailsend plus the patches in the branches `feature/...` (offered to the
 author). The changes of the official versions are in
 [ChangeLog.md](ChangeLog.md).
 
-# v1.20-citro2 (Dec-12-2026)
+# v1.20-citro2 (Dec-13-2026)
 
 * New option `-smime-sign`: S/MIME signing of the mail mailsend builds
   (text, HTML, inline images, `-alt-text`, attachments). Clear-signed by
