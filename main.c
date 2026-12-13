@@ -18,6 +18,11 @@
 **                           [related] HTML with inline images (-content-id)
 **                           as multipart/related, created with the help of
 **                           the AI assistant Claude (Anthropic)
+**      m.debus@citro-computer.de  Dec-13-2026
+**                           [content-id] -content-id applies only to the
+**                           next -attach, warnings for unused and duplicate
+**                           Content-IDs, created with the help of the AI
+**                           assistant Claude (Anthropic)
 */
 
 #define __MAIN__    1
@@ -123,7 +128,8 @@ static void usage(void)
 "  -enc-type type        - encoding type. base64, 8bit, 7bit etc.",
 "                          Default is base64. Special type is \"none\"",
 "  -aname name           - name of the attachment. Default is filename",
-"  -content-id id        - content-id in the attachment",
+"  -content-id id        - content-id of the next -attach only. Give it",
+"                          right before the -attach of the image",
 "  -mime-type type       - MIME type",
 "  -disposition val      - \"attachment\" or \"inline\". Default is \"attachment\"",
 "  -attach file,mime_type,[i/a] (i=inline,a=attachment)",
@@ -507,6 +513,51 @@ static int check_attachment_list(Sll *list,const char *what)
         err |= check_no_crlf(a->content_disposition,what);
     }
     return(err ? -1 : 0);
+}
+
+/*
+** [content-id] warn about a -content-id without a following -attach and
+** about the same Content-ID on more than one attachment. Markus Debus,
+** CITRO Computer, created with the help of the AI assistant Claude
+** (Anthropic)
+*/
+static void check_content_ids(void)
+{
+    Sll
+        *l,
+        *l2;
+    Attachment
+        *a,
+        *b;
+
+    if (*g_content_id != '\0')
+    {
+        log_stderr("Warning: -content-id %s is not followed by -attach, "
+                   "it is ignored. Give -content-id right before the "
+                   "-attach of the image\n",g_content_id);
+        write_log("Warning: -content-id %s not followed by -attach, "
+                  "ignored\n",g_content_id);
+        *g_content_id = '\0';
+    }
+    for (l = get_attachment_list(); l; l = l->next)
+    {
+        a = (Attachment *) l->data;
+        if (a == NULL || a->content_id == NULL)
+            continue;
+        for (l2 = l->next; l2; l2 = l2->next)
+        {
+            b = (Attachment *) l2->data;
+            if (b && b->content_id && strcmp(a->content_id,b->content_id) == 0)
+            {
+                log_stderr("Warning: Content-ID %s is used by %s and %s\n",
+                           a->content_id,
+                           a->file_path ? a->file_path : "?",
+                           b->file_path ? b->file_path : "?");
+                write_log("Warning: Content-ID %s used more than once\n",
+                          a->content_id);
+            }
+        }
+    }
 }
 
 static int check_all_for_crlf(char *from,char *to,char *cc,char *bcc,
@@ -1948,6 +1999,8 @@ int main(int argc,char **argv)
         rc = 1;
         goto ExitProcessing;
     }
+
+    check_content_ids();
 
     if (check_all_for_crlf(from,save_to,save_cc,save_bcc,sub,smtp_server,
                            helo_domain,rt,rrr,return_path_addr) != 0)

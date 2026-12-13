@@ -136,8 +136,8 @@ set MAILSEND_SMIME_PASS=secret
 mailsend.exe -smtp 127.0.0.1 -port 1587 -auth-login -user u -pass p ^
   -f info@example.com -t customer@example.org -sub "Rechnung 2026-123" ^
   -attach mail.html,text/html,i ^
-  -attach logo.png,image/png,i -content-id logo ^
   -attach rechnung.pdf,application/pdf,a ^
+  -content-id logo -attach logo.png,image/png,i ^
   -smime-sign -smime-cert C:\certs\info.pfx
 ```
 
