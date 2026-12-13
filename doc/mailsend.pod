@@ -38,7 +38,8 @@ mailsend - A command line program to send mail via SMTP protocol
   -enc-type type        - encoding type. base64, 8bit, 7bit etc.
                           Default is base64. Special type is "none"
   -aname name           - name of the attachment. Default is filename
-  -content-id id        - content-id in the attachment
+  -content-id id        - content-id of the next -attach only. Give it
+                          right before the -attach of the image
   -mime-type type       - MIME type
   -dispostion val       - "attachment" or "inline". Default is "attachment"
   -attach file,mime_type,[i/a] (i=inline,a=attachment)

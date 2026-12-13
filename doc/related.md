@@ -47,9 +47,8 @@ mailsend -smtp smtp.example.com -port 587 -starttls -auth -user me -pass secret 
   -content-id logo -attach logo.png,image/png,i
 ```
 
-`-content-id` applies to all following `-attach`. Give it right before the
-picture and attach the picture last, otherwise the PDF gets the same
-Content-ID.
+Give `-content-id` right before the `-attach` of the picture. It applies to
+this one `-attach` only, see [content-id.md](content-id.md).
 
 ## How to test
 

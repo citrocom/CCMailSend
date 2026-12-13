@@ -8,6 +8,10 @@
 **  Development History:
 **      who                  when           why
 **      muquit@muquit.com    Mar-27-2001    first cut
+**      m.debus@citro-computer.de  Dec-13-2026
+**                           [content-id] -content-id applies only to the
+**                           next -attach, created with the help of the
+**                           AI assistant Claude (Anthropic)
 */
 
 #include "mailsend.h"
@@ -427,6 +431,14 @@ int add_attachment_to_list(char *file_path_mime)
             a->content_id = xStrdup(g_content_id);
         }
     }
+    /*
+    ** [content-id] -content-id is used by the next -attach only. Before,
+    ** it stayed set and every following attachment got the same
+    ** Content-ID (e.g. a PDF after the logo). Markus Debus, CITRO
+    ** Computer, created with the help of the AI assistant Claude
+    ** (Anthropic)
+    */
+    *g_content_id = '\0';
 
     if (a->attachment_name == NULL)
     {
