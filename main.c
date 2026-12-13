@@ -14,6 +14,10 @@
 **                           [smime] S/MIME signing (-smime-sign ...) by
 **                           Markus Debus, CITRO Computer, created with the
 **                           help of the AI assistant Claude (Anthropic)
+**      m.debus@citro-computer.de  Dec-13-2026
+**                           [related] HTML with inline images (-content-id)
+**                           as multipart/related, created with the help of
+**                           the AI assistant Claude (Anthropic)
 */
 
 #define __MAIN__    1

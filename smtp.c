@@ -1807,7 +1807,7 @@ static int send_mime_alternative(const char *boundary)
 }
 
 /*
-** [smime] HTML with inline parts (-attach ... with -content-id), signed,
+** [related] HTML with inline parts (-attach ... with -content-id),
 ** without -alt-text: the HTML and the inline parts go into
 ** multipart/related (inside multipart/mixed if there are other parts):
 **
@@ -1817,11 +1817,15 @@ static int send_mime_alternative(const char *boundary)
 **     |    +- image (Content-ID) ...
 **     +- other -attach / -M parts (PDF etc.)
 **
-** Unsigned mails keep the flat multipart/mixed structure (Exchange shows
-** the images there), but Outlook does not show inline images of a signed
-** multipart/mixed mail.
+** Before, the HTML and the images were parts of a flat multipart/mixed.
+** Outlook does not show the images of such a mail when it is signed, and
+** other mail programs (Apple Mail, webmail, mobile apps) show them as
+** attachments. Used for signed and unsigned mails; an explicit
+** -content-type keeps the old structure.
+** (Markus Debus, CITRO Computer, created with the help of the AI
+** assistant Claude (Anthropic))
 */
-static int smime_use_related(void)
+static int use_related(void)
 {
     Sll
         *l;
@@ -1829,7 +1833,7 @@ static int smime_use_related(void)
         *a;
     int
         html = 0;
-    if (!g_smime_sign || *g_alt_text != '\0' ||
+    if (*g_alt_text != '\0' ||
         get_msg_body_attachment_list() || get_embed_image_attachment_list() ||
         *g_content_type != '\0')
         return(0);
@@ -1863,7 +1867,7 @@ static int send_mime_related(const char *boundary)
     rc = alt_find_html(&ap);
     RETURN_IF_NOT_ZERO(rc);
     mixed = alt_has_other(&ap);
-    showVerbose("S/MIME: HTML %s with multipart/related%s\n",
+    showVerbose("HTML %s with multipart/related%s\n",
                 ap.html_attach ? ap.html_attach->file_path : "-M",
                 mixed ? ", inside multipart/mixed" : "");
 
@@ -2154,8 +2158,8 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
             goto done;
         }
 
-        /* [smime] signed HTML with inline images: multipart/related */
-        if (smime_use_related())
+        /* [related] HTML with inline images: multipart/related */
+        if (use_related())
         {
             rc = send_mime_related(boundary);
             RETURN_IF_NOT_ZERO(rc);
