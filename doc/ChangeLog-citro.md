@@ -15,6 +15,11 @@ author). The changes of the official versions are in
   key, password, validity and From address are checked before connecting,
   new exit codes 9 to 14. See [smime.md](smime.md). Branch
   `feature/10-smime`.
+* HTML mails with inline images (`-attach mail.html,text/html,i` plus
+  `-content-id` images) are built as `multipart/related`, signed and
+  unsigned: the logo is shown in the text in every mail program, the HTML
+  part has no file name any more. See [related.md](related.md). Branch
+  `feature/11-related`.
 * Windows build: the small OpenSSL keeps CMS and 3DES (for S/MIME), the
   exe is about 170 KB larger (x64 4.1 MB, x86 3.2 MB).
 
