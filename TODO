@@ -1,4 +1,19 @@
-- add \r\n at the end of each lines for text and html attachments.
-- encode non-ascii headers as per RFC2047
-- implement encoding type to one line message. command line -enc added
-(Jun-30-2013)
+TODO (branch citro)
+
+Done
+- add \r\n at the end of each line for text and html attachments
+  (v1.20, DATA mode converts bare LF to CRLF)
+- encode non-ASCII headers as per RFC 2047 (patch 3, doc/non-ascii.md)
+- encoding type for one line messages (-enc-type before -M)
+
+Open
+- S/MIME: certificate from the Windows certificate store by thumbprint
+  (-smime-thumbprint), for non-exportable keys (smart card, token, cloud)
+- S/MIME: encryption (enveloped-data, needs the receiver's certificate)
+- HTML with inline images (-content-id) as multipart/related also for
+  unsigned mails (today only when signing or with -alt-text), maybe as
+  an option to keep the old structure by default
+- -content-id applies to all following -attach: reset it after one
+  attachment, or document it better
+- S/MIME: the whole message is kept in memory while signing; stream
+  large attachments instead
