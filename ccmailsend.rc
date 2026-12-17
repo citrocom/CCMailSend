@@ -7,8 +7,8 @@
 */
 #include <winver.h>
 
-#define CCM_VER_BIN   1,30,0,0
-#define CCM_VER_STR   "1.30.0.0"
+#define CCM_VER_BIN   1,31,0,0
+#define CCM_VER_STR   "1.31.0.0"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION    CCM_VER_BIN
@@ -24,7 +24,7 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "CompanyName",      "CITRO Computer"
-            VALUE "FileDescription",  "CCMailSend - command line SMTP mail sender with S/MIME signing"
+            VALUE "FileDescription",  "CCMailSend - command line SMTP mail sender with S/MIME"
             VALUE "FileVersion",      CCM_VER_STR
             VALUE "InternalName",     "CCMailSend"
             VALUE "LegalCopyright",   "(c) 2026 Markus Debus, CITRO Computer; (c) 2001-2026 Muhammad Muquit (mailsend). MIT License"

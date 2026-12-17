@@ -5,6 +5,22 @@ Computer. Before v1.30 it was released as "mailsend v1.20-citroN" from the
 branch `citro` of the fork citrocom/mailsend. The changes of the original
 mailsend versions are in [ChangeLog.md](ChangeLog.md).
 
+# v1.31 (Dec-17-2026)
+
+* New option `-smime-thumbprint`: sign with a certificate from the Windows
+  certificate store (personal store of the current user, then of the local
+  machine). Windows makes the signature with the key in the store, so keys
+  that can not be exported, smart cards, tokens and cloud keys work without
+  a PFX file and password.
+* New option `-smime-encrypt` with `-smime-encrypt-cert file`: S/MIME
+  encryption (enveloped-data, AES-256-CBC) for the recipient certificates,
+  also together with `-smime-sign` (signed, then encrypted). Every
+  recipient must have a certificate (`-smime-no-recip-check` only warns);
+  with signing the sender is added so that he can read his sent items.
+* New exit code 15: a recipient has no certificate, or encryption failed.
+  The other exit codes are unchanged.
+* See [smime.md](smime.md).
+
 # v1.30 (Dec-17-2026)
 
 * New name: **CCMailSend**, the Windows program is `CCMailSend.exe` (also

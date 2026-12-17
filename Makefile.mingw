@@ -37,7 +37,7 @@ LDFLAGS  = -static -s -Wl,--gc-sections
 LIBS     = $(OPENSSL_DIR)/lib/libssl.a $(OPENSSL_DIR)/lib/libcrypto.a \
            -lws2_32 -lcrypt32 -luser32 -ladvapi32 -lgdi32 -lbcrypt -lshell32
 
-SRCS = main.c smtp.c utils.c setget.c examples.c smime.c \
+SRCS = main.c smtp.c utils.c setget.c examples.c smime.c smime_win.c \
        libs/libsll/sll.c \
        libs/libmsock/msock.c \
        libs/libmutils/string.c libs/libmutils/mutils.c \

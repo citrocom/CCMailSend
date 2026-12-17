@@ -616,7 +616,7 @@ static int send_oneline_part(Attachment *a,const char *boundary)
     */
     const char
         *cte = a->content_transfer_encoding;
-    if (g_smime_sign &&
+    if (MS_SMIME_ACTIVE &&
         strncmp(cte,"base64",6) != 0 &&
         mutilsStrncasecmp((char *) cte,"quoted-printable",16) != 0)
     {
@@ -658,7 +658,7 @@ static int send_oneline_part(Attachment *a,const char *boundary)
             /* encode the message to base 64 and write to socket */
             encode2base64andwrite2socket(a->oneline_msg);
         }
-        else if (g_smime_sign &&
+        else if (MS_SMIME_ACTIVE &&
                  mutilsStrncasecmp((char *) cte,"quoted-printable",16) == 0)
         {
             /* [smime] */
@@ -731,7 +731,7 @@ int include_msg_body(void)
     (void) snprintf(buf,bufsz,"MIME-Version: 1.0\r\n");
     write_to_socket(buf);
 
-    if (g_smime_sign)
+    if (MS_SMIME_ACTIVE)
     {
         /*
         ** [smime] signing: the file is encoded (text: quoted-printable,
@@ -929,7 +929,7 @@ static Attachment *get_encoded_attachment(Attachment *a)
         return(a);
     }
     /* [smime] quoted-printable (only used when signing, see smime.c) */
-    if (g_smime_sign &&
+    if (MS_SMIME_ACTIVE &&
         mutilsStrncasecmp(a->content_transfer_encoding,"quoted-printable",16) == 0)
     {
         tfp_write = mutils_get_tempfileFP(a->mime_tmpfile,sizeof(a->mime_tmpfile)-1);
@@ -1511,7 +1511,7 @@ static int alt_write_text_part(const char *boundary,const char *mime_type,
         (void) snprintf(buf,bufsz,"Content-Type: %s\r\n",mime_type);
     write_to_socket(buf);
     write_to_socket("Content-Disposition: inline\r\n");
-    if (g_smime_sign)
+    if (MS_SMIME_ACTIVE)
     {
         /* [smime] text parts in quoted-printable when signing */
         char
@@ -2136,7 +2136,7 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
     ** (msock capture) and sent signed at "done:"; the headers above stay
     ** outside of the signature
     */
-    if (g_smime_sign)
+    if (MS_SMIME_ACTIVE)
     {
         smime_fix_encodings();
         msock_capture_start();
@@ -2214,7 +2214,7 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
 #endif /* WINNT */
 
         newline_before=1;
-        if (g_smime_sign)
+        if (MS_SMIME_ACTIVE)
         {
             /*
             ** [smime] signing: the text becomes a MIME text/plain part in
@@ -2265,7 +2265,7 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
 
             /* vinicio qmail fix: always terminate with CRLF */
             (void) strcat(mbuf,"\r\n");
-            if (g_smime_sign)
+            if (MS_SMIME_ACTIVE)
             {
                 /* [smime] collect, encoded at the end */
                 size_t
@@ -2295,10 +2295,10 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
             {
                 log_stderr(" Breaking out\n");
                 /* [smime] an incomplete text is not signed and sent */
-                return (g_smime_sign ? -1 : 0);
+                return (MS_SMIME_ACTIVE ? -1 : 0);
             }
         }
-        if (g_smime_sign)
+        if (MS_SMIME_ACTIVE)
         {
             /* [smime] stdin text in quoted-printable */
             char
@@ -2313,7 +2313,7 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
     }
 done:
     free(stdin_text);
-    if (g_smime_sign)
+    if (MS_SMIME_ACTIVE)
     {
         /* [smime] sign the collected MIME entity and send it */
         size_t

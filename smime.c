@@ -1,5 +1,5 @@
 /*
-**  S/MIME signing for mailsend (-smime-sign)
+**  S/MIME signing (-smime-sign) and encryption (-smime-encrypt)
 **
 **  The MIME entity that mailsend builds (text, HTML, inline images,
 **  attachments) is collected in memory (msock capture mode), signed with
@@ -13,6 +13,10 @@
 **  While signing, all parts use 7bit safe encodings (text quoted-printable,
 **  everything else base64) so that the signature survives the transport.
 **
+**  -smime-thumbprint signs with a certificate from the Windows certificate
+**  store (smime_win.c). -smime-encrypt encrypts the (signed) message for
+**  the recipient certificates (enveloped-data, AES-256-CBC).
+**
 **  See doc/smime.md.
 **
 **  Development History:
@@ -21,6 +25,10 @@
 **                           first version by Markus Debus, CITRO Computer,
 **                           created with the help of the AI assistant
 **                           Claude (Anthropic)
+**      m.debus@citro-computer.de  Dec-17-2026
+**                           [smime-store] -smime-thumbprint and
+**                           [smime-encrypt] -smime-encrypt, created with
+**                           the help of the AI assistant Claude (Anthropic)
 */
 
 #include "mailsend.h"
@@ -32,10 +40,14 @@
 #include <openssl/pem.h>
 #include <openssl/x509v3.h>
 #include <openssl/bio.h>
+#ifdef WINNT
+#include "smime_win.h"
+#endif
 #endif
 
 #define SMIME_PASS_ENV   "MAILSEND_SMIME_PASS"
 #define SMIME_MAX_FILE   (1024 * 1024)
+#define SMIME_MAX_RECIP_FILES 64
 
 /*
 ** ---------------------------------------------------------------------
@@ -298,6 +310,16 @@ static EVP_PKEY
     *s_key = NULL;
 static STACK_OF(X509)
     *s_chain = NULL;
+/* [smime-encrypt] recipient certificates and the files they come from */
+static STACK_OF(X509)
+    *s_recips = NULL;
+static char
+    *s_recip_files[SMIME_MAX_RECIP_FILES];
+static int
+    s_nrecip_files = 0;
+/* [smime-store] 1: the signer certificate is from the Windows store */
+static int
+    s_use_store = 0;
 
 /* last OpenSSL error as text, for the messages */
 static const char *ossl_err(void)
@@ -687,10 +709,81 @@ static void show_cert(X509 *x)
 }
 
 /*
-** Load certificate, key and chain, check them. Called before connecting.
-** Returns 0 on success, -1 on error (exit code set).
+** intermediate certificates from -smime-chain (PEM, or one certificate in
+** DER format) to the stack. 0 ok, -1 error (exit code set)
 */
-int smime_prepare(const char *from)
+static int load_chain_file(STACK_OF(X509) *certs)
+{
+    unsigned char
+        *xb;
+    size_t
+        xlen = 0;
+    if (*g_smime_chain == '\0')
+        return(0);
+    xb = read_file(g_smime_chain,&xlen);
+    if (xb != NULL && !is_pem(xb,xlen))
+    {
+        /* a single certificate in DER format (.cer) */
+        const unsigned char
+            *p = xb;
+        X509
+            *x = d2i_X509(NULL,&p,(long) xlen);
+        if (x == NULL || !sk_X509_push(certs,x))
+        {
+            X509_free(x);
+            free(xb);
+            xb = NULL;
+        }
+        ERR_clear_error();
+    }
+    else if (xb != NULL && pem_certs(xb,xlen,certs) == 0)
+    {
+        free(xb);
+        xb = NULL;
+    }
+    if (xb == NULL)
+    {
+        errorMsg("S/MIME: could not read certificates (PEM or DER) "
+                 "from %s",g_smime_chain);
+        return(fail(MS_EXIT_SMIME_CERT,"S/MIME: chain file not readable"));
+    }
+    free(xb);
+    return(0);
+}
+
+/*
+** chain without duplicates and without the signer certificate (the same
+** certificate in the PFX and in -smime-chain): CMS rejects them. Takes the
+** certificates from certs.
+*/
+static int set_chain(STACK_OF(X509) *certs)
+{
+    s_chain = sk_X509_new_null();
+    if (s_chain == NULL)
+        return(fail(MS_EXIT_SMIME_CERT,"S/MIME: out of memory"));
+    while (sk_X509_num(certs) > 0)
+    {
+        X509
+            *x = sk_X509_shift(certs);
+        int
+            j,
+            dup = (X509_cmp(x,s_cert) == 0);
+        for (j = 0; !dup && j < sk_X509_num(s_chain); j++)
+        {
+            if (X509_cmp(x,sk_X509_value(s_chain,j)) == 0)
+                dup = 1;
+        }
+        if (dup || !sk_X509_push(s_chain,x))
+            X509_free(x);
+    }
+    return(0);
+}
+
+/*
+** Certificate, key and chain from files (-smime-cert, -smime-key,
+** -smime-chain). Returns 0 on success, -1 on error (exit code set).
+*/
+static int prepare_files(void)
 {
     unsigned char
         *cb = NULL;
@@ -708,7 +801,8 @@ int smime_prepare(const char *from)
 
     if (*g_smime_cert == '\0')
     {
-        errorMsg("S/MIME: -smime-sign needs the certificate (-smime-cert file)");
+        errorMsg("S/MIME: -smime-sign needs the certificate (-smime-cert file "
+                 "or -smime-thumbprint)");
         return(fail(MS_EXIT_USAGE,"S/MIME: no certificate given"));
     }
     if (*g_smime_pass_file != '\0' && *g_smime_pass != '\0')
@@ -811,42 +905,8 @@ int smime_prepare(const char *from)
     }
 
     /* intermediate certificates */
-    if (*g_smime_chain != '\0')
-    {
-        unsigned char
-            *xb;
-        size_t
-            xlen = 0;
-        xb = read_file(g_smime_chain,&xlen);
-        if (xb != NULL && !is_pem(xb,xlen))
-        {
-            /* a single certificate in DER format (.cer) */
-            const unsigned char
-                *p = xb;
-            X509
-                *x = d2i_X509(NULL,&p,(long) xlen);
-            if (x == NULL || !sk_X509_push(certs,x))
-            {
-                X509_free(x);
-                free(xb);
-                xb = NULL;
-            }
-            ERR_clear_error();
-        }
-        else if (xb != NULL && pem_certs(xb,xlen,certs) == 0)
-        {
-            free(xb);
-            xb = NULL;
-        }
-        if (xb == NULL)
-        {
-            errorMsg("S/MIME: could not read certificates (PEM or DER) "
-                     "from %s",g_smime_chain);
-            fail(MS_EXIT_SMIME_CERT,"S/MIME: chain file not readable");
-            goto cleanup;
-        }
-        free(xb);
-    }
+    if (load_chain_file(certs) != 0)
+        goto cleanup;
 
     /* the signer is the certificate that matches the key, the rest is chain */
     for (i = 0; i < sk_X509_num(certs); i++)
@@ -868,28 +928,113 @@ int smime_prepare(const char *from)
         fail(MS_EXIT_SMIME_KEY,"S/MIME: key does not match certificate");
         goto cleanup;
     }
-    /*
-    ** chain without duplicates and without the signer certificate (the
-    ** same certificate in the PFX and in -smime-chain): CMS rejects them
-    */
-    s_chain = sk_X509_new_null();
-    if (s_chain == NULL)
+    if (set_chain(certs) != 0)
         goto cleanup;
-    while (sk_X509_num(certs) > 0)
+    rc = 0;
+
+cleanup:
+    if (cb)
     {
+        OPENSSL_cleanse(cb,clen);
+        free(cb);
+    }
+    wipe_free(pass);
+    if (certs)
+        sk_X509_pop_free(certs,X509_free);
+    return(rc);
+}
+
+/*
+** [smime-store] certificate from the Windows certificate store by its
+** thumbprint (-smime-thumbprint). The key stays in Windows, see
+** smime_win.c. Returns 0 on success, -1 on error (exit code set).
+*/
+static int prepare_store(void)
+{
+#ifdef WINNT
+    const unsigned char
+        *der = NULL,
+        *p;
+    size_t
+        der_len = 0;
+    const char
+        *where = "";
+    char
+        err[512];
+    STACK_OF(X509)
+        *certs;
+    int
+        i,
+        n,
+        rc;
+
+    memset(err,0,sizeof(err));
+    rc = smw_open(g_smime_thumbprint,&der,&der_len,&where,err,sizeof(err));
+    if (rc != SMW_OK)
+    {
+        errorMsg("S/MIME: certificate %s: %s",g_smime_thumbprint,err);
+        if (rc == SMW_BAD_THUMB)
+            return(fail(MS_EXIT_USAGE,"S/MIME: invalid thumbprint"));
+        if (rc == SMW_NOT_FOUND)
+            return(fail(MS_EXIT_SMIME_CERT,"S/MIME: certificate not in store"));
+        return(fail(MS_EXIT_SMIME_KEY,"S/MIME: private key not usable"));
+    }
+    p = der;
+    s_cert = d2i_X509(NULL,&p,(long) der_len);
+    if (s_cert == NULL)
+    {
+        errorMsg("S/MIME: could not read the certificate from the store (%s)",
+                 ossl_err());
+        return(fail(MS_EXIT_SMIME_CERT,"S/MIME: certificate not readable"));
+    }
+    s_use_store = 1;
+    showVerbose("S/MIME: certificate from the Windows certificate store (%s)\n",
+                where);
+    write_log("S/MIME: certificate %s from the Windows certificate store (%s)\n",
+              g_smime_thumbprint,where);
+
+    certs = sk_X509_new_null();
+    if (certs == NULL)
+        return(fail(MS_EXIT_SMIME_CERT,"S/MIME: out of memory"));
+    n = smw_chain_count();
+    for (i = 0; i < n; i++)
+    {
+        const unsigned char
+            *cd;
+        size_t
+            cl;
         X509
-            *x = sk_X509_shift(certs);
-        int
-            j,
-            dup = (X509_cmp(x,s_cert) == 0);
-        for (j = 0; !dup && j < sk_X509_num(s_chain); j++)
-        {
-            if (X509_cmp(x,sk_X509_value(s_chain,j)) == 0)
-                dup = 1;
-        }
-        if (dup || !sk_X509_push(s_chain,x))
+            *x;
+        if (smw_chain_cert(i,&cd,&cl) != 0)
+            continue;
+        p = cd;
+        x = d2i_X509(NULL,&p,(long) cl);
+        if (x && !sk_X509_push(certs,x))
             X509_free(x);
     }
+    ERR_clear_error();
+    if (load_chain_file(certs) != 0 || set_chain(certs) != 0)
+    {
+        sk_X509_pop_free(certs,X509_free);
+        return(-1);
+    }
+    sk_X509_pop_free(certs,X509_free);
+    return(0);
+#else
+    errorMsg("S/MIME: -smime-thumbprint (Windows certificate store) is only "
+             "available on Windows, use -smime-cert");
+    return(fail(MS_EXIT_USAGE,"S/MIME: -smime-thumbprint not available"));
+#endif /* WINNT */
+}
+
+/*
+** Validity, purpose and From address of the signer certificate.
+** Returns 0 on success, -1 on error (exit code set).
+*/
+static int check_signer(const char *from)
+{
+    int
+        i;
 
     show_cert(s_cert);
 
@@ -897,14 +1042,12 @@ int smime_prepare(const char *from)
     if (X509_cmp_current_time(X509_get0_notBefore(s_cert)) > 0)
     {
         errorMsg("S/MIME: the certificate is not yet valid");
-        fail(MS_EXIT_SMIME_DATE,"S/MIME: certificate not yet valid");
-        goto cleanup;
+        return(fail(MS_EXIT_SMIME_DATE,"S/MIME: certificate not yet valid"));
     }
     if (X509_cmp_current_time(X509_get0_notAfter(s_cert)) < 0)
     {
         errorMsg("S/MIME: the certificate has expired");
-        fail(MS_EXIT_SMIME_DATE,"S/MIME: certificate expired");
-        goto cleanup;
+        return(fail(MS_EXIT_SMIME_DATE,"S/MIME: certificate expired"));
     }
 
     /* purpose (only a warning, the receiver decides) */
@@ -972,8 +1115,7 @@ int smime_prepare(const char *from)
                          "(%s). Mail programs would not show the signature as "
                          "valid. Use -smime-no-from-check to send anyway",
                          addr,*list ? list : "no address");
-                fail(MS_EXIT_SMIME_FROM,"S/MIME: From address not in certificate");
-                goto cleanup;
+                return(fail(MS_EXIT_SMIME_FROM,"S/MIME: From address not in certificate"));
             }
         }
     }
@@ -981,38 +1123,233 @@ int smime_prepare(const char *from)
     showVerbose("S/MIME: %d intermediate certificate(s), %s\n",
                 sk_X509_num(s_chain),
                 g_smime_opaque ? "opaque-signed" : "clear-signed");
-    rc = 0;
+    return(0);
+}
 
-cleanup:
-    if (cb)
+/*
+** [smime-encrypt] recipient certificate files (-smime-encrypt-cert, may be
+** given more than once). Only the path is kept here, the files are read in
+** smime_prepare().
+*/
+int smime_add_encrypt_cert(const char *path)
+{
+    char
+        *p;
+    if (s_nrecip_files >= SMIME_MAX_RECIP_FILES)
     {
-        OPENSSL_cleanse(cb,clen);
-        free(cb);
+        errorMsg("S/MIME: too many -smime-encrypt-cert (at most %d)",
+                 SMIME_MAX_RECIP_FILES);
+        return(-1);
     }
-    wipe_free(pass);
-    if (certs)
-        sk_X509_pop_free(certs,X509_free);
-    if (rc != 0)
-        smime_cleanup();
-    return(rc);
+    p = mutilsStrdup((char *) path);
+    if (p == NULL)
+        return(-1);
+    s_recip_files[s_nrecip_files++] = p;
+    return(0);
+}
+
+static void subject_of(X509 *x,char *buf,size_t bufsz)
+{
+    X509_NAME_oneline(X509_get_subject_name(x),buf,(int) bufsz);
+}
+
+/*
+** [smime-encrypt] read and check the recipient certificates.
+** Returns 0 on success, -1 on error (exit code set).
+*/
+static int prepare_recips(void)
+{
+    Sll
+        *l;
+    Address
+        *ad;
+    char
+        missing[512],
+        sbuf[512];
+    int
+        i,
+        from_files;
+
+    if (s_nrecip_files == 0)
+    {
+        errorMsg("S/MIME: -smime-encrypt needs the certificates of the "
+                 "recipients (-smime-encrypt-cert file)");
+        return(fail(MS_EXIT_USAGE,"S/MIME: no recipient certificate"));
+    }
+    s_recips = sk_X509_new_null();
+    if (s_recips == NULL)
+        return(fail(MS_EXIT_SMIME_CERT,"S/MIME: out of memory"));
+
+    for (i = 0; i < s_nrecip_files; i++)
+    {
+        size_t
+            len = 0;
+        unsigned char
+            *b = read_file(s_recip_files[i],&len);
+        int
+            ok = 0;
+        if (b != NULL && is_pem(b,len))
+            ok = pem_certs(b,len,s_recips) > 0;
+        else if (b != NULL)
+        {
+            /* one certificate in DER format (.cer) */
+            const unsigned char
+                *p = b;
+            X509
+                *x = d2i_X509(NULL,&p,(long) len);
+            if (x && sk_X509_push(s_recips,x))
+                ok = 1;
+            else
+                X509_free(x);
+            ERR_clear_error();
+        }
+        free(b);
+        if (!ok)
+        {
+            errorMsg("S/MIME: could not read recipient certificates (PEM or "
+                     "DER) from %s",s_recip_files[i]);
+            return(fail(MS_EXIT_SMIME_CERT,"S/MIME: recipient certificate not readable"));
+        }
+    }
+    from_files = sk_X509_num(s_recips);
+
+    for (i = 0; i < from_files; i++)
+    {
+        X509
+            *x = sk_X509_value(s_recips,i);
+        uint32_t
+            flags = X509_get_extension_flags(x);
+        subject_of(x,sbuf,sizeof(sbuf));
+        showVerbose("S/MIME: encrypt for %s\n",sbuf);
+        if (X509_cmp_current_time(X509_get0_notBefore(x)) > 0 ||
+            X509_cmp_current_time(X509_get0_notAfter(x)) < 0)
+        {
+            errorMsg("S/MIME: the recipient certificate %s is expired or not "
+                     "yet valid",sbuf);
+            return(fail(MS_EXIT_SMIME_DATE,"S/MIME: recipient certificate expired"));
+        }
+        if ((flags & EXFLAG_KUSAGE) &&
+            !(X509_get_key_usage(x) & (KU_KEY_ENCIPHERMENT | KU_KEY_AGREEMENT)))
+        {
+            log_stderr("Warning: S/MIME: the recipient certificate %s is not "
+                       "meant for encryption (key usage)\n",sbuf);
+            write_log("Warning: S/MIME: recipient certificate %s without "
+                      "keyEncipherment\n",sbuf);
+        }
+    }
+
+    /* the sender can read the mail in the sent items too */
+    if (g_smime_sign && s_cert)
+    {
+        X509
+            *dup = X509_dup(s_cert);
+        if (dup && !sk_X509_push(s_recips,dup))
+            X509_free(dup);
+        showVerbose("S/MIME: encrypt also for the sender (signing certificate)\n");
+    }
+
+    /* every recipient needs a certificate, or he can not read the mail */
+    memset(missing,0,sizeof(missing));
+    for (l = getAddressList(); l; l = l->next)
+    {
+        char
+            addr[512];
+        int
+            found = 0;
+        ad = (Address *) l->data;
+        if (ad == NULL || ad->address == NULL)
+            continue;
+        memset(addr,0,sizeof(addr));
+        bare_address(ad->address,addr,sizeof(addr));
+        for (i = 0; i < from_files && !found; i++)
+        {
+            if (X509_check_email(sk_X509_value(s_recips,i),addr,0,0) == 1)
+                found = 1;
+        }
+        if (!found && strlen(missing) + strlen(addr) + 3 < sizeof(missing))
+        {
+            if (*missing)
+                (void) strcat(missing,", ");
+            (void) strcat(missing,addr);
+        }
+    }
+    if (*missing)
+    {
+        if (g_smime_no_recip_check)
+        {
+            log_stderr("Warning: S/MIME: no certificate for %s, they can not "
+                       "read the mail\n",missing);
+            write_log("Warning: S/MIME: no certificate for %s\n",missing);
+        }
+        else
+        {
+            errorMsg("S/MIME: no certificate for %s (-smime-encrypt-cert): "
+                     "they could not read the mail. Use -smime-no-recip-check "
+                     "to send anyway",missing);
+            return(fail(MS_EXIT_SMIME_ENCRYPT,"S/MIME: recipient without certificate"));
+        }
+    }
+    write_log("S/MIME: encrypting for %d certificate(s)\n",sk_X509_num(s_recips));
+    return(0);
+}
+
+/*
+** Load and check everything before connecting: the signer (-smime-sign)
+** and the recipient certificates (-smime-encrypt).
+** Returns 0 on success, -1 on error (exit code set).
+*/
+int smime_prepare(const char *from)
+{
+    if (g_smime_sign)
+    {
+        if (*g_smime_thumbprint != '\0')
+        {
+            if (prepare_store() != 0)
+                goto failed;
+        }
+        else if (prepare_files() != 0)
+            goto failed;
+        if (check_signer(from) != 0)
+            goto failed;
+    }
+    if (g_smime_encrypt && prepare_recips() != 0)
+        goto failed;
+    return(0);
+
+failed:
+    smime_cleanup();
+    return(-1);
 }
 
 void smime_cleanup(void)
 {
+    int
+        i;
     if (s_cert)
         X509_free(s_cert);
     if (s_key)
         EVP_PKEY_free(s_key);
     if (s_chain)
         sk_X509_pop_free(s_chain,X509_free);
+    if (s_recips)
+        sk_X509_pop_free(s_recips,X509_free);
+    for (i = 0; i < s_nrecip_files; i++)
+        free(s_recip_files[i]);
+    s_nrecip_files = 0;
     s_cert = NULL;
     s_key = NULL;
     s_chain = NULL;
+    s_recips = NULL;
+#ifdef WINNT
+    if (s_use_store)
+        smw_close();
+#endif
+    s_use_store = 0;
 }
 
 /*
 ** ---------------------------------------------------------------------
-** signing
+** signing and encryption
 ** ---------------------------------------------------------------------
 */
 
@@ -1047,10 +1384,110 @@ static int put(const char *s)
     return(0);
 }
 
+/* qb_add for a C string */
+static void qb_puts(QpBuf *q,const char *s)
+{
+    qb_add(q,s,strlen(s));
+}
+
+/*
+** sign len bytes. *sig (malloc'ed) is the DER of the CMS/PKCS#7
+** ContentInfo. Returns 0 on success, -1 on error (message shown).
+*/
+static int sign_data(const char *data,size_t len,unsigned char **sig,
+                     size_t *sig_len)
+{
+    *sig = NULL;
+    *sig_len = 0;
+#ifdef WINNT
+    if (s_use_store)
+    {
+        /* [smime-store] Windows signs with the key in the store */
+        const unsigned char
+            *extra[16];
+        size_t
+            extra_len[16];
+        unsigned char
+            *ders[16];
+        char
+            err[512];
+        int
+            n = 0,
+            i,
+            rc;
+        memset(err,0,sizeof(err));
+        for (i = 0; i < sk_X509_num(s_chain) && n < 16; i++)
+        {
+            unsigned char
+                *d = NULL;
+            int
+                dl = i2d_X509(sk_X509_value(s_chain,i),&d);
+            if (dl > 0)
+            {
+                ders[n] = d;
+                extra[n] = d;
+                extra_len[n++] = (size_t) dl;
+            }
+        }
+        rc = smw_sign((const unsigned char *) data,len,!g_smime_opaque,
+                      extra,extra_len,n,sig,sig_len,err,sizeof(err));
+        for (i = 0; i < n; i++)
+            OPENSSL_free(ders[i]);
+        if (rc != SMW_OK)
+        {
+            errorMsg("S/MIME: signing with the certificate from the store "
+                     "failed: %s",err);
+            return(-1);
+        }
+        return(0);
+    }
+#endif /* WINNT */
+    {
+        BIO
+            *in = BIO_new_mem_buf(data,(int) len);
+        CMS_ContentInfo
+            *cms = NULL;
+        unsigned char
+            *der = NULL;
+        int
+            dlen = 0,
+            rc = -1;
+        unsigned int
+            flags = CMS_BINARY | CMS_PARTIAL | (g_smime_opaque ? 0 : CMS_DETACHED);
+
+        cms = in ? CMS_sign(NULL,NULL,s_chain,NULL,flags) : NULL;
+        if (cms == NULL ||
+            CMS_add1_signer(cms,s_cert,s_key,EVP_sha256(),flags) == NULL ||
+            !CMS_final(cms,in,NULL,flags))
+        {
+            errorMsg("S/MIME: signing failed (%s)",ossl_err());
+        }
+        else if ((dlen = i2d_CMS_ContentInfo(cms,&der)) <= 0 ||
+                 (*sig = (unsigned char *) malloc((size_t) dlen)) == NULL)
+        {
+            errorMsg("S/MIME: could not encode the signature (%s)",ossl_err());
+        }
+        else
+        {
+            memcpy(*sig,der,(size_t) dlen);
+            *sig_len = (size_t) dlen;
+            rc = 0;
+        }
+        if (der)
+            OPENSSL_free(der);
+        if (cms)
+            CMS_ContentInfo_free(cms);
+        if (in)
+            BIO_free(in);
+        return(rc);
+    }
+}
+
 /*
 ** data: the MIME entity collected by msock capture (CRLF line ends),
 ** starting with "MIME-Version: 1.0" and the Content-Type header.
-** Signs it and sends the result. Returns 0 on success.
+** Signs (-smime-sign) and/or encrypts (-smime-encrypt) it and sends the
+** result. Returns 0 on success.
 */
 int smime_write_signed(const char *data,size_t len)
 {
@@ -1066,27 +1503,28 @@ int smime_write_signed(const char *data,size_t len)
         slen,
         hdr_end,
         pos;
-    BIO
-        *in = NULL;
-    CMS_ContentInfo
-        *cms = NULL;
     unsigned char
-        *der = NULL;
+        *sig = NULL;
+    size_t
+        sig_len = 0;
+    QpBuf
+        inner;
     int
-        dlen,
         rc = -1;
-    unsigned int
-        flags;
 
-    if (s_cert == NULL || s_key == NULL)
+    memset(&inner,0,sizeof(inner));
+    if ((g_smime_sign && (s_cert == NULL || (s_key == NULL && !s_use_store))) ||
+        (g_smime_encrypt && s_recips == NULL))
     {
         errorMsg("S/MIME: certificate not loaded");
-        return(fail(MS_EXIT_SMIME_SIGN,"S/MIME: signing failed"));
+        return(fail(g_smime_sign ? MS_EXIT_SMIME_SIGN : MS_EXIT_SMIME_ENCRYPT,
+                    "S/MIME: certificate not loaded"));
     }
     if (data == NULL || len == 0 || memchr(data,'\0',len) != NULL)
     {
         errorMsg("S/MIME: nothing to sign or message contains NUL bytes");
-        return(fail(MS_EXIT_SMIME_SIGN,"S/MIME: signing failed"));
+        return(fail(g_smime_sign ? MS_EXIT_SMIME_SIGN : MS_EXIT_SMIME_ENCRYPT,
+                    "S/MIME: nothing to sign"));
     }
 
     /*
@@ -1142,77 +1580,121 @@ int smime_write_signed(const char *data,size_t len)
     entity[elen] = '\0';
     slen = elen;
 
-    in = BIO_new_mem_buf(entity,(int) slen);
-    flags = CMS_BINARY | CMS_PARTIAL | (g_smime_opaque ? 0 : CMS_DETACHED);
-    cms = in ? CMS_sign(NULL,NULL,s_chain,NULL,flags) : NULL;
-    if (cms == NULL ||
-        CMS_add1_signer(cms,s_cert,s_key,EVP_sha256(),flags) == NULL ||
-        !CMS_final(cms,in,NULL,flags))
+    /*
+    ** inner: the signed message (or the entity, if only encrypted),
+    ** starting with its Content-Type header
+    */
+    if (g_smime_sign)
     {
-        errorMsg("S/MIME: signing failed (%s)",ossl_err());
-        fail(MS_EXIT_SMIME_SIGN,"S/MIME: signing failed");
-        goto cleanup;
-    }
-    dlen = i2d_CMS_ContentInfo(cms,&der);
-    if (dlen <= 0 || (b64 = b64_lines(der,(size_t) dlen)) == NULL)
-    {
-        errorMsg("S/MIME: could not encode the signature (%s)",ossl_err());
-        fail(MS_EXIT_SMIME_SIGN,"S/MIME: signing failed");
-        goto cleanup;
-    }
-
-    memset(boundary,0,sizeof(boundary));
-    mutilsGenerateMIMEBoundary(boundary,sizeof(boundary));
-
-    put("MIME-Version: 1.0\r\n");
-    if (g_smime_opaque)
-    {
-        put("Content-Type: application/pkcs7-mime; smime-type=signed-data;\r\n"
-            "\tname=\"smime.p7m\"\r\n");
-        put("Content-Transfer-Encoding: base64\r\n");
-        put("Content-Disposition: attachment; filename=\"smime.p7m\"\r\n\r\n");
-        msock_puts(b64);
-        if (g_show_attachment_in_log)
-            showVerbose("%s",b64);
+        if (sign_data(entity,slen,&sig,&sig_len) != 0 ||
+            (b64 = b64_lines(sig,sig_len)) == NULL)
+        {
+            fail(MS_EXIT_SMIME_SIGN,"S/MIME: signing failed");
+            goto cleanup;
+        }
+        if (g_smime_opaque)
+        {
+            qb_puts(&inner,"Content-Type: application/pkcs7-mime; smime-type=signed-data;\r\n"
+                           "\tname=\"smime.p7m\"\r\n");
+            qb_puts(&inner,"Content-Transfer-Encoding: base64\r\n");
+            qb_puts(&inner,"Content-Disposition: attachment; filename=\"smime.p7m\"\r\n\r\n");
+            qb_puts(&inner,b64);
+        }
+        else
+        {
+            memset(boundary,0,sizeof(boundary));
+            mutilsGenerateMIMEBoundary(boundary,sizeof(boundary));
+            (void) snprintf(hbuf,sizeof(hbuf),
+                "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\";\r\n"
+                "\tmicalg=sha-256; boundary=\"----=_smime_%s\"\r\n\r\n",boundary);
+            qb_puts(&inner,hbuf);
+            qb_puts(&inner,"This is a cryptographically signed message in MIME format.\r\n\r\n");
+            (void) snprintf(hbuf,sizeof(hbuf),"------=_smime_%s\r\n",boundary);
+            qb_puts(&inner,hbuf);
+            qb_add(&inner,entity,slen);     /* exactly the signed bytes */
+            (void) snprintf(hbuf,sizeof(hbuf),"\r\n------=_smime_%s\r\n",boundary);
+            qb_puts(&inner,hbuf);
+            qb_puts(&inner,"Content-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\n");
+            qb_puts(&inner,"Content-Transfer-Encoding: base64\r\n");
+            qb_puts(&inner,"Content-Disposition: attachment; filename=\"smime.p7s\"\r\n");
+            qb_puts(&inner,"Content-Description: S/MIME Cryptographic Signature\r\n\r\n");
+            qb_puts(&inner,b64);
+            (void) snprintf(hbuf,sizeof(hbuf),"\r\n------=_smime_%s--\r\n",boundary);
+            qb_puts(&inner,hbuf);
+        }
+        write_log("S/MIME: message signed (%s, SHA-256, %lu bytes signed%s)\n",
+                  g_smime_opaque ? "opaque" : "clear-signed",
+                  (unsigned long) slen,
+                  s_use_store ? ", Windows certificate store" : "");
     }
     else
     {
-        (void) snprintf(hbuf,sizeof(hbuf),
-            "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\";\r\n"
-            "\tmicalg=sha-256; boundary=\"----=_smime_%s\"\r\n\r\n",boundary);
-        put(hbuf);
-        put("This is a cryptographically signed message in MIME format.\r\n\r\n");
-        (void) snprintf(hbuf,sizeof(hbuf),"------=_smime_%s\r\n",boundary);
-        put(hbuf);
-        msock_puts(entity);  /* exactly the signed bytes */
-        if (g_show_attachment_in_log)
-            showVerbose("%s",entity);
-        (void) snprintf(hbuf,sizeof(hbuf),"\r\n------=_smime_%s\r\n",boundary);
-        put(hbuf);
-        put("Content-Type: application/pkcs7-signature; name=\"smime.p7s\"\r\n");
-        put("Content-Transfer-Encoding: base64\r\n");
-        put("Content-Disposition: attachment; filename=\"smime.p7s\"\r\n");
-        put("Content-Description: S/MIME Cryptographic Signature\r\n\r\n");
-        msock_puts(b64);
-        if (g_show_attachment_in_log)
-            showVerbose("%s",b64);
-        (void) snprintf(hbuf,sizeof(hbuf),"\r\n------=_smime_%s--\r\n",boundary);
-        put(hbuf);
+        qb_add(&inner,entity,slen);
     }
-    write_log("S/MIME: message signed (%s, SHA-256, %lu bytes signed)\n",
-              g_smime_opaque ? "opaque" : "clear-signed",
-              (unsigned long) slen);
+    if (inner.failed || inner.b == NULL)
+    {
+        errorMsg("S/MIME: out of memory");
+        fail(MS_EXIT_SMIME_SIGN,"S/MIME: out of memory");
+        goto cleanup;
+    }
+
+    put("MIME-Version: 1.0\r\n");
+    if (g_smime_encrypt)
+    {
+        /*
+        ** [smime-encrypt] enveloped-data, AES-256-CBC (what Outlook and
+        ** Thunderbird read), the key for every recipient certificate
+        */
+        BIO
+            *in = BIO_new_mem_buf(inner.b,(int) inner.len);
+        CMS_ContentInfo
+            *env = in ? CMS_encrypt(s_recips,in,EVP_aes_256_cbc(),CMS_BINARY) : NULL;
+        unsigned char
+            *der = NULL;
+        int
+            dlen = env ? i2d_CMS_ContentInfo(env,&der) : 0;
+        char
+            *eb64 = (dlen > 0) ? b64_lines(der,(size_t) dlen) : NULL;
+        if (der)
+            OPENSSL_free(der);
+        if (env)
+            CMS_ContentInfo_free(env);
+        if (in)
+            BIO_free(in);
+        if (eb64 == NULL)
+        {
+            errorMsg("S/MIME: encryption failed (%s)",ossl_err());
+            fail(MS_EXIT_SMIME_ENCRYPT,"S/MIME: encryption failed");
+            goto cleanup;
+        }
+        put("Content-Type: application/pkcs7-mime; smime-type=enveloped-data;\r\n"
+            "\tname=\"smime.p7m\"\r\n");
+        put("Content-Transfer-Encoding: base64\r\n");
+        put("Content-Disposition: attachment; filename=\"smime.p7m\"\r\n\r\n");
+        msock_puts(eb64);
+        if (g_show_attachment_in_log)
+            showVerbose("%s",eb64);
+        free(eb64);
+        write_log("S/MIME: message encrypted (AES-256-CBC, %d certificate(s))\n",
+                  sk_X509_num(s_recips));
+    }
+    else
+    {
+        const char
+            *he = strstr(inner.b,"\r\n\r\n");
+        msock_puts(inner.b);
+        if (g_show_attachment_in_log || he == NULL)
+            showVerbose("%s",inner.b);
+        else
+            showVerbose("%.*s",(int) (he - inner.b) + 4,inner.b);
+    }
     rc = 0;
 
 cleanup:
-    if (in)
-        BIO_free(in);
-    if (cms)
-        CMS_ContentInfo_free(cms);
-    if (der)
-        OPENSSL_free(der);
+    free(sig);
     free(b64);
     free(entity);
+    free(inner.b);
     smime_cleanup();
     return(rc);
 }
@@ -1222,10 +1704,16 @@ cleanup:
 int smime_prepare(const char *from)
 {
     (void) from;
-    errorMsg("S/MIME signing is not available: CCMailSend was compiled "
+    errorMsg("S/MIME is not available: CCMailSend was compiled "
              "without OpenSSL or without CMS support");
     set_exit_code_reason(MS_EXIT_USAGE,"S/MIME not available");
     return(-1);
+}
+
+int smime_add_encrypt_cert(const char *path)
+{
+    (void) path;
+    return(0);
 }
 
 int smime_write_signed(const char *data,size_t len)

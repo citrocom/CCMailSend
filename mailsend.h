@@ -47,7 +47,7 @@
 ** CITRO Computer, created with the help of the AI assistant Claude
 ** (Anthropic)
 */
-#define MAILSEND_VERSION    "@(#) CCMailSend v1.30 (based on mailsend 1.20)"
+#define MAILSEND_VERSION    "@(#) CCMailSend v1.31 (based on mailsend 1.20)"
 #define MAILSEND_PROG       "CCMailSend"
 #define MAILSEND_AUTHOR     "muquit@muquit.com"
 #define MAILSEND_URL        "http://www.muquit.com/"
@@ -227,6 +227,8 @@ EXTERN int g_force;
 #define MS_EXIT_SMIME_DATE  12  /* certificate expired or not yet valid */
 #define MS_EXIT_SMIME_FROM  13  /* From address not in the certificate */
 #define MS_EXIT_SMIME_SIGN  14  /* signing failed */
+/* [smime-encrypt] Markus Debus, created with the help of Claude (Anthropic) */
+#define MS_EXIT_SMIME_ENCRYPT 15 /* recipient without certificate, encryption failed */
 EXTERN int g_exit_code;
 EXTERN char g_exit_reason[256];   /* reason of g_exit_code for the log */
 EXTERN int  g_tls_verify;                    /* 1: verify server certificate (default) */
@@ -241,6 +243,12 @@ EXTERN char g_smime_key[MUTILS_PATH_MAX];    /* -smime-key (PEM) */
 EXTERN char g_smime_chain[MUTILS_PATH_MAX];  /* -smime-chain (PEM) */
 EXTERN char g_smime_pass_file[MUTILS_PATH_MAX]; /* -smime-pass-file */
 EXTERN char g_smime_pass[256];               /* -smime-pass */
+/* [smime-store], [smime-encrypt] */
+EXTERN char g_smime_thumbprint[128];         /* -smime-thumbprint (Windows store) */
+EXTERN int  g_smime_encrypt;                 /* -smime-encrypt */
+EXTERN int  g_smime_no_recip_check;          /* -smime-no-recip-check */
+/* signing or encryption: the MIME entity is collected and 7bit encoded */
+#define MS_SMIME_ACTIVE (g_smime_sign || g_smime_encrypt)
 
 
 typedef struct _Address
@@ -328,6 +336,7 @@ int         alt_text_check(void); /* new: HTML part for -alt-text found? */
 int         smime_prepare(const char *from);
 int         smime_write_signed(const char *data,size_t len);
 void        smime_cleanup(void);
+int         smime_add_encrypt_cert(const char *path);
 void        smime_fix_encodings(void);
 char        *qp_encode(const char *in,size_t len,size_t *out_len);
 int         qp_encode_file(const char *path,FILE *out);

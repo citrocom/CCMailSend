@@ -27,6 +27,11 @@
 **                           [ccmailsend] renamed to CCMailSend v1.30 (based
 **                           on mailsend 1.20), created with the help of the
 **                           AI assistant Claude (Anthropic)
+**      m.debus@citro-computer.de  Dec-17-2026
+**                           [smime-store] -smime-thumbprint (Windows
+**                           certificate store), [smime-encrypt]
+**                           -smime-encrypt, created with the help of the AI
+**                           assistant Claude (Anthropic)
 */
 
 #define __MAIN__    1
@@ -165,7 +170,7 @@ static void usage(void)
 "  -starttls             - use STARTTLS (mandatory: abort if not available)",
 "  -cafile file          - verify server certificate against CAs in PEM file",
 "  -no-verify            - do NOT verify the server certificate (insecure!)",
-/* [smime] S/MIME signing */
+/* [smime] S/MIME signing and encryption */
 "  -smime-sign           - sign the mail with S/MIME (see doc/smime.md)",
 "  -smime-cert file      - certificate and key: PFX/P12 or PEM",
 "  -smime-key file       - private key (PEM), if not in -smime-cert",
@@ -179,6 +184,18 @@ static void usage(void)
 "                          of clear-signed (multipart/signed)",
 "  -smime-no-from-check  - only warn if the From address is not in the",
 "                          certificate (default: abort with exit code 13)",
+/* [smime-store], [smime-encrypt] */
+"  -smime-thumbprint hex - Windows: certificate and key from the personal",
+"                          certificate store (current user, then local",
+"                          machine), SHA-1 thumbprint; also for keys that",
+"                          can not be exported (smart card, token)",
+"  -smime-encrypt        - encrypt the mail with S/MIME (AES-256), also",
+"                          together with -smime-sign",
+"  -smime-encrypt-cert file - certificate(s) of the recipients (PEM, may",
+"                          hold several, or DER .cer); give it once per",
+"                          file. With -smime-sign the sender is added",
+"  -smime-no-recip-check - only warn if a recipient has no certificate",
+"                          (default: abort with exit code 15)",
 "  -auth                 - try CRAM-MD5,LOGIN,PLAIN in that order",
 "  -auth-cram-md5        - use AUTH CRAM-MD5 authentication",
 "  -auth-plain           - use AUTH PLAIN authentication",
@@ -235,6 +252,7 @@ static void usage(void)
 " 12  S/MIME: certificate expired or not yet valid\n"
 " 13  S/MIME: From address is not in the certificate\n"
 " 14  S/MIME: signing failed\n"
+" 15  S/MIME: a recipient has no certificate, or encryption failed\n"
 "\n"
 " Codes 2, 7 and 8 mean \"could not connect\". The reason is also shown\n"
 " in the error message and in the last line of the log file (-log):\n"
@@ -692,6 +710,9 @@ int main(int argc,char **argv)
     memset(g_smime_chain, 0, sizeof(g_smime_chain));
     memset(g_smime_pass_file, 0, sizeof(g_smime_pass_file));
     memset(g_smime_pass, 0, sizeof(g_smime_pass));
+    memset(g_smime_thumbprint, 0, sizeof(g_smime_thumbprint));
+    g_smime_encrypt = 0;
+    g_smime_no_recip_check = 0;
 
     memset(g_log_file,0,sizeof(g_log_file));
     memset(g_username,0,sizeof(g_username));
@@ -1455,6 +1476,28 @@ int main(int argc,char **argv)
                         dst = g_smime_pass_file, dsz = sizeof(g_smime_pass_file);
                     else if (strcmp(o,"pass") == 0)
                         dst = g_smime_pass, dsz = sizeof(g_smime_pass);
+                    /* [smime-store], [smime-encrypt] */
+                    else if (strcmp(o,"thumbprint") == 0)
+                        dst = g_smime_thumbprint, dsz = sizeof(g_smime_thumbprint);
+                    else if (strcmp(o,"encrypt") == 0)
+                        g_smime_encrypt = 1;
+                    else if (strcmp(o,"no-recip-check") == 0)
+                        g_smime_no_recip_check = 1;
+                    else if (strcmp(o,"encrypt-cert") == 0)
+                    {
+                        i++;
+                        if (i == argc || *argv[i] == '\0')
+                        {
+                            errorMsg("Missing value with %s",option);
+                            rc = 1;
+                            goto ExitProcessing;
+                        }
+                        if (smime_add_encrypt_cert(argv[i]) != 0)
+                        {
+                            rc = 1;
+                            goto ExitProcessing;
+                        }
+                    }
                     else
                     {
                         errorMsg("Unknown option %s",option);
@@ -2027,13 +2070,29 @@ int main(int argc,char **argv)
     if (!g_smime_sign &&
         (*g_smime_cert || *g_smime_key || *g_smime_chain ||
          *g_smime_pass_file || *g_smime_pass || g_smime_opaque ||
-         g_smime_no_from_check))
+         g_smime_no_from_check || *g_smime_thumbprint))
     {
-        errorMsg("S/MIME options need -smime-sign");
+        errorMsg("S/MIME signing options need -smime-sign");
         rc = 1;
         goto ExitProcessing;
     }
-    if (g_smime_sign && smime_prepare(from) != 0)
+    /* [smime-store] the store has certificate and key, no files */
+    if (*g_smime_thumbprint &&
+        (*g_smime_cert || *g_smime_key || *g_smime_pass_file || *g_smime_pass))
+    {
+        errorMsg("-smime-thumbprint can not be used together with "
+                 "-smime-cert, -smime-key or a password");
+        rc = 1;
+        goto ExitProcessing;
+    }
+    /* [smime-encrypt] */
+    if (!g_smime_encrypt && g_smime_no_recip_check)
+    {
+        errorMsg("-smime-no-recip-check needs -smime-encrypt");
+        rc = 1;
+        goto ExitProcessing;
+    }
+    if (MS_SMIME_ACTIVE && smime_prepare(from) != 0)
     {
         rc = g_exit_code ? g_exit_code : MS_EXIT_USAGE;
         goto ExitProcessing;

@@ -39,7 +39,8 @@ Added in CCMailSend:
 
 | Change | Documentation |
 |---|---|
-| S/MIME signing (`-smime-sign`): text, HTML, inline images and attachments, PFX or PEM certificates, signatures stay valid through Microsoft 365 | [doc/smime.md](doc/smime.md) |
+| S/MIME signing (`-smime-sign`): text, HTML, inline images and attachments, PFX or PEM certificates or the Windows certificate store (`-smime-thumbprint`, also smart cards and tokens), signatures stay valid through Microsoft 365 | [doc/smime.md](doc/smime.md) |
+| S/MIME encryption (`-smime-encrypt`) for the recipient certificates, also signed and encrypted | [doc/smime.md](doc/smime.md) |
 | HTML mails with inline images as `multipart/related`: the logo is shown in the text in every mail program | [doc/related.md](doc/related.md) |
 | `-content-id` applies to the next `-attach` only, warnings for unused or duplicate Content-IDs | [doc/content-id.md](doc/content-id.md) |
 | `-alt-text file\|auto`: plain text version of HTML mails | [doc/alt-text.md](doc/alt-text.md) |
@@ -77,8 +78,20 @@ right before the `-attach` of the picture, reference it in the HTML with
 `<img src="cid:logo">`. Add `-alt-text auto` for a plain text version.
 
 S/MIME signing: see the example at the top and [doc/smime.md](doc/smime.md)
-(options, password order, exit codes 9 to 14, test certificate, notes on
-transport rules that break signatures).
+(options, password order, exit codes 9 to 15, test certificate, notes on
+transport rules that break signatures). With a certificate from the Windows
+certificate store:
+
+```
+CCMailSend.exe ... -smime-sign -smime-thumbprint 8f3a41...9c
+```
+
+Signed and encrypted for the recipient:
+
+```
+CCMailSend.exe ... -t customer@example.org -smime-sign -smime-cert me.pfx -smime-pass-file pass.txt ^
+  -smime-encrypt -smime-encrypt-cert customer.cer
+```
 
 Write a log file for scheduled tasks:
 

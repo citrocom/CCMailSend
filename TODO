@@ -10,9 +10,10 @@ Done
 - -content-id applies to the next -attach only, warnings for unused and
   duplicate Content-IDs (patch 12, doc/content-id.md)
 
-Open
 - S/MIME: certificate from the Windows certificate store by thumbprint
-  (-smime-thumbprint), for non-exportable keys (smart card, token, cloud)
-- S/MIME: encryption (enveloped-data, needs the receiver's certificate)
+  (-smime-thumbprint, v1.31, doc/smime.md)
+- S/MIME: encryption (-smime-encrypt, v1.31, doc/smime.md)
+
+Open
 - S/MIME: the whole message is kept in memory while signing; stream
   large attachments instead
