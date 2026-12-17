@@ -1,9 +1,21 @@
-# ChangeLog of the CITRO Computer build
+# ChangeLog of CCMailSend
 
-Builds of the branch `citro` of the fork citrocom/mailsend: the official
-mailsend plus the patches in the branches `feature/...` (offered to the
-author). The changes of the official versions are in
-[ChangeLog.md](ChangeLog.md).
+CCMailSend is mailsend 1.20 by Muhammad Muquit plus the changes of CITRO
+Computer. Before v1.30 it was released as "mailsend v1.20-citroN" from the
+branch `citro` of the fork citrocom/mailsend. The changes of the original
+mailsend versions are in [ChangeLog.md](ChangeLog.md).
+
+# v1.30 (Dec-17-2026)
+
+* New name: **CCMailSend**, the Windows program is `CCMailSend.exe` (also
+  the 32 bit one). `-V`, the help text and the `X-Mailer` header show
+  "CCMailSend v1.30 (based on mailsend 1.20)". The Message-ID ends with
+  `.ccmailsend@host`. On Linux/macOS `make` builds `ccmailsend`.
+* Windows version information in the exe (file properties in Explorer).
+* License stays MIT, with a second copyright line for the CCMailSend
+  changes.
+* No functional changes to v1.20-citro2: options, exit codes and the
+  MIME structure are the same. Scripts only need the new exe name.
 
 # v1.20-citro2 (Dec-13-2026)
 

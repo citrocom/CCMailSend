@@ -1,6 +1,7 @@
 License is MIT
 
 Copyright (C) 2001-2026 Muhammad Muquit (http://www.muquit.com/)
+Copyright (C) 2026 Markus Debus, CITRO Computer (CCMailSend changes)
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the "Software"),

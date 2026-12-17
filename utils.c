@@ -1450,7 +1450,7 @@ int make_message_id(char *buf,size_t bufsize,const char *from,
     }
     hex[sizeof(hex) - 1] = '\0';
 
-    (void) snprintf(buf,bufsize,"<%lx.%s.mailsend@%.*s>",
+    (void) snprintf(buf,bufsize,"<%lx.%s.ccmailsend@%.*s>",
                     (unsigned long) time(NULL),hex,(int) dlen,domain);
     return(0);
 }

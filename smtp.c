@@ -2122,7 +2122,7 @@ static int smtpMail(int sfd,char *to,char *cc,char *bcc,char *from,char *rrr,cha
 
 
     memset(buf,0,sizeof(buf));
-    (void) snprintf(buf,sizeof(buf)-1,"X-Mailer: %s (%s)\r\n",MAILSEND_VERSION,os);
+    (void) snprintf(buf,sizeof(buf)-1,"X-Mailer: %s (%s)\r\n",MAILSEND_VERSION + 5,os); /* [ccmailsend] without "@(#) " */
     msock_puts(buf);
     showVerbose("%s",buf);
 

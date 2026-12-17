@@ -1222,7 +1222,7 @@ cleanup:
 int smime_prepare(const char *from)
 {
     (void) from;
-    errorMsg("S/MIME signing is not available: mailsend was compiled "
+    errorMsg("S/MIME signing is not available: CCMailSend was compiled "
              "without OpenSSL or without CMS support");
     set_exit_code_reason(MS_EXIT_USAGE,"S/MIME not available");
     return(-1);

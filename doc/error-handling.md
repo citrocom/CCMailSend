@@ -88,7 +88,7 @@ echo "exit code: $?"
 Windows batch file:
 
 ```
-mailsend.exe -smtp mail.example.com ...
+CCMailSend.exe -smtp mail.example.com ...
 if %ERRORLEVEL%==7 echo SMTP server name is wrong (DNS)
 if %ERRORLEVEL%==8 echo SMTP server not reachable, try again later
 if %ERRORLEVEL%==4 echo wrong user name or password

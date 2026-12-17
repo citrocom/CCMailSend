@@ -3,7 +3,7 @@
 # genmake 1.0 by muquit@muquit.com, http://www.muquit.com/
 # updated for MS Visutal Studio 10 Feb-27-2012 
 ##
-PROGNAME= mailsend.exe
+PROGNAME= CCMailSend.exe
 LINKER=link -nologo
 
 OPENSSL_DIR=c:/openssl

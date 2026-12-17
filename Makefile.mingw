@@ -1,5 +1,5 @@
 ##
-# Makefile for building a static mailsend.exe with MinGW-w64
+# Makefile for building a static CCMailSend.exe with MinGW-w64
 #
 # 64 bit: make -f Makefile.mingw OPENSSL_DIR=/opt/openssl-win64
 # 32 bit: make -f Makefile.mingw CROSS=i686-w64-mingw32- OPENSSL_DIR=/opt/openssl-win32
@@ -21,7 +21,8 @@ CROSS       ?= x86_64-w64-mingw32-
 CC          = $(CROSS)gcc
 STRIP       = $(CROSS)strip
 OPENSSL_DIR ?= /opt/openssl-win64
-PROGNAME    ?= mailsend.exe
+PROGNAME    ?= CCMailSend.exe
+WINDRES     = $(CROSS)windres
 
 INCLUDES = -I. -Ilibs/libmutils -Ilibs/libmsock -Ilibs/libsll \
            -I$(OPENSSL_DIR)/include
@@ -44,16 +45,21 @@ SRCS = main.c smtp.c utils.c setget.c examples.c smime.c \
        libs/libmutils/mutils_blob.c libs/libmutils/mutils_temp.c \
        libs/libmutils/mutils_time.c
 OBJS = $(SRCS:.c=.o)
+# [ccmailsend] Windows version information (file properties in Explorer)
+RES  = ccmailsend_res.o
 
 all: $(PROGNAME)
 
-$(PROGNAME): $(OBJS)
-	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
+$(PROGNAME): $(OBJS) $(RES)
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(RES) $(LIBS)
+
+$(RES): ccmailsend.rc
+	$(WINDRES) -O coff -i ccmailsend.rc -o $@
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f $(OBJS) $(PROGNAME)
+	rm -f $(OBJS) $(RES) $(PROGNAME)
 
 .PHONY: all clean

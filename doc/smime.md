@@ -133,7 +133,7 @@ Windows, HTML mail with an inline logo and a PDF, via a local SMTP proxy:
 
 ```
 set MAILSEND_SMIME_PASS=secret
-mailsend.exe -smtp 127.0.0.1 -port 1587 -auth-login -user u -pass p ^
+CCMailSend.exe -smtp 127.0.0.1 -port 1587 -auth-login -user u -pass p ^
   -f info@example.com -t customer@example.org -sub "Rechnung 2026-123" ^
   -attach mail.html,text/html,i ^
   -attach rechnung.pdf,application/pdf,a ^

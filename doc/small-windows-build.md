@@ -77,23 +77,23 @@ toolchain:
 * **MSVCRT** (e.g. Debian/Ubuntu `gcc-mingw-w64`, MSYS2 MINGW64): the exe
   imports `msvcrt.dll`, which every Windows version has.
 
-`objdump -p mailsend.exe | grep "DLL Name"` shows which one an exe uses.
+`objdump -p CCMailSend.exe | grep "DLL Name"` shows which one an exe uses.
 
 ## How to test
 
 ```
 # build both and compare
-scripts/mk_mingw.sh ~/mingw-work && mv mailsend.exe mailsend-full.exe
+scripts/mk_mingw.sh ~/mingw-work && mv CCMailSend.exe CCMailSend-full.exe
 OPENSSL_SMALL=1 scripts/mk_mingw.sh ~/mingw-work
-ls -l mailsend-full.exe mailsend.exe
+ls -l CCMailSend-full.exe CCMailSend.exe
 
 # the small OpenSSL really is small
 grep -c OPENSSL_NO_RC4 ~/mingw-work/openssl-win64-small/include/openssl/configuration.h  # 2
 
 # on Windows: TLS, STARTTLS, Windows certificate store, CRAM-MD5
-mailsend.exe -info -ssl -smtp smtp.gmail.com -port 465
-mailsend.exe -info -starttls -smtp smtp.office365.com -port 587
-mailsend.exe -smtp <server> -port 587 -starttls -auth-cram-md5 -user ... -pass ... \
+CCMailSend.exe -info -ssl -smtp smtp.gmail.com -port 465
+CCMailSend.exe -info -starttls -smtp smtp.office365.com -port 587
+CCMailSend.exe -smtp <server> -port 587 -starttls -auth-cram-md5 -user ... -pass ... \
              -f ... -t ... -sub test -M hello
 ```
 

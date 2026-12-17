@@ -41,8 +41,14 @@
 
 #define MFL __FILE__,__LINE__
 
-#define MAILSEND_VERSION    "@(#) mailsend v1.20-citro2"
-#define MAILSEND_PROG       "mailsend"
+/*
+** [ccmailsend] CCMailSend: mailsend 1.20 plus the CITRO Computer patches,
+** renamed and versioned on its own (v1.30 and later). Markus Debus,
+** CITRO Computer, created with the help of the AI assistant Claude
+** (Anthropic)
+*/
+#define MAILSEND_VERSION    "@(#) CCMailSend v1.30 (based on mailsend 1.20)"
+#define MAILSEND_PROG       "CCMailSend"
 #define MAILSEND_AUTHOR     "muquit@muquit.com"
 #define MAILSEND_URL        "http://www.muquit.com/"
 #define NO_SPAM_STATEMENT   "MIT. It is illegal to use this software for Spamming"

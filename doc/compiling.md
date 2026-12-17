@@ -80,8 +80,8 @@ brew install mingw-w64
 After `./configure` (see above), type:
 
 ```
-make win64_mingw       # mailsend.exe, 64 bit
-make win32_mingw       # mailsend32.exe, 32 bit
+make win64_mingw       # CCMailSend.exe, 64 bit
+make win32_mingw       # CCMailSend32.exe, 32 bit
 make mingw             # both, and zip them into ./bin
 ```
 
@@ -108,7 +108,7 @@ make -f Makefile.mingw clean
 For 32 bit, configure OpenSSL with the target `mingw` instead of `mingw64` and type:
 
 ```
-make -f Makefile.mingw CROSS=i686-w64-mingw32- OPENSSL_DIR=/opt/openssl-win32 PROGNAME=mailsend32.exe
+make -f Makefile.mingw CROSS=i686-w64-mingw32- OPENSSL_DIR=/opt/openssl-win32 PROGNAME=CCMailSend32.exe
 ```
 
 It can also be built natively on Windows with [MSYS2](https://www.msys2.org/) using the same Makefile. Look at the comments at the top of `Makefile.mingw` for details.

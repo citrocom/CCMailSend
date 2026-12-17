@@ -4,16 +4,18 @@
 #
 #   scripts/mk_win_release.sh
 #
-# Expects mailsend.exe (64 bit) and mailsend32.exe (32 bit) in the top
+# Expects CCMailSend.exe (64 bit) and CCMailSend32.exe (32 bit) in the top
 # directory, "make mingw" builds them and runs this script. Creates in ./bin:
 #
-#   mailsend-<ver>-windows-amd64.d.zip
-#   mailsend-<ver>-windows-386.d.zip
-#   mailsend-<ver>-checksums.txt        (SHA-256)
+#   CCMailSend-<ver>-windows-amd64.d.zip
+#   CCMailSend-<ver>-windows-386.d.zip
+#   CCMailSend-<ver>-checksums.txt      (SHA-256)
 #
 # Names are like the ones go-xbuild-go creates for mailsend-go. Each zip has a
-# directory with mailsend.exe, LICENSE.txt and README.md. <ver> (for example
-# v1.20) is taken from mailsend.h.
+# directory with CCMailSend.exe (also the 32 bit one), LICENSE.txt and
+# README.md. <ver> (for example v1.30) is taken from mailsend.h.
+# [ccmailsend] names changed for CCMailSend, Markus Debus, created with the
+# help of the AI assistant Claude (Anthropic)
 #
 # To release with go-xbuild-go ("make release") it also writes, in the top
 # directory:
@@ -37,7 +39,7 @@ if ! command -v zip >/dev/null 2>&1; then
     exit 1
 fi
 
-VER=$(sed -n 's/^#define MAILSEND_VERSION.*mailsend \(v[^" ]*\)".*/\1/p' mailsend.h)
+VER=$(sed -n 's/^#define MAILSEND_VERSION.*CCMailSend \(v[^" ]*\).*/\1/p' mailsend.h)
 if [ -z "$VER" ]; then
     echo "Error: could not find the version in mailsend.h"
     exit 1
@@ -51,22 +53,22 @@ sha256() {
 echo "$VER" > VERSION
 
 mkdir -p bin
-SUMS=bin/mailsend-$VER-checksums.txt
+SUMS=bin/CCMailSend-$VER-checksums.txt
 : > "$SUMS"
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
-for entry in amd64:mailsend.exe 386:mailsend32.exe; do
+for entry in amd64:CCMailSend.exe 386:CCMailSend32.exe; do
     ARCH=${entry%%:*}
     EXE=${entry#*:}
     if [ ! -f "$EXE" ]; then
         echo "Error: $EXE not found, run 'make mingw' to build it"
         exit 1
     fi
-    NAME=mailsend-$VER-windows-$ARCH
+    NAME=CCMailSend-$VER-windows-$ARCH
     ZIP=bin/$NAME.d.zip
     mkdir "$STAGE/$NAME.d"
-    cp "$EXE" "$STAGE/$NAME.d/mailsend.exe"
+    cp "$EXE" "$STAGE/$NAME.d/CCMailSend.exe"
     cp LICENSE.txt README.md "$STAGE/$NAME.d/"
     rm -f "$ZIP"
     (cd "$STAGE" && zip -q -r "$REPO/$ZIP" "$NAME.d")
@@ -74,7 +76,7 @@ for entry in amd64:mailsend.exe 386:mailsend32.exe; do
 done
 
 echo "== created in $REPO/bin:"
-ls -l bin/mailsend-$VER-*
+ls -l bin/CCMailSend-$VER-*
 
 ########################################################################
 # release_notes.md for go-xbuild-go
@@ -87,25 +89,23 @@ else
     {
         echo "$MARK"
         echo
-        echo "Please look at [ChangeLog](https://github.com/muquit/mailsend/blob/master/ChangeLog.md) for what has changed in this version."
+        echo "Please look at [ChangeLog](https://github.com/citrocom/CCMailSend/blob/main/doc/ChangeLog-CCMailSend.md) for what has changed in this version."
         echo
         echo "Only the Windows binaries (64 bit and 32 bit) are supplied. They are cross compiled with [MinGW-w64](https://www.mingw-w64.org/). For other platforms, please compile from source."
         echo
-        echo 'Extract the zip with `tar -xf file.zip` (Windows 10 1803 and later). It creates a directory, copy `mailsend.exe` from it to a directory in your PATH.'
+        echo 'Extract the zip with `tar -xf file.zip` (Windows 10 1803 and later). It creates a directory, copy `CCMailSend.exe` from it to a directory in your PATH.'
         echo
         cat <<'EOT'
 ```
-C:\Users\admin>tar -tvf mailsend-v1.20-windows-amd64.d.zip
-drwxr-xr-x  0 501    20          0 Nov 25 19:59 mailsend-v1.20-windows-amd64.d/
--rwxr-xr-x  0 501    20    6153216 Nov 25 19:59 mailsend-v1.20-windows-amd64.d/mailsend.exe
--rw-r--r--  0 501    20      12044 Nov 25 19:59 mailsend-v1.20-windows-amd64.d/README.md
--rw-r--r--  0 501    20       1105 Nov 25 19:59 mailsend-v1.20-windows-amd64.d/LICENSE.txt
+C:\Users\admin>tar -tvf CCMailSend-v1.30-windows-amd64.d.zip
+drwxr-xr-x  0 501    20          0 Nov 25 19:59 CCMailSend-v1.30-windows-amd64.d/
+-rwxr-xr-x  0 501    20    6153216 Nov 25 19:59 CCMailSend-v1.30-windows-amd64.d/CCMailSend.exe
+-rw-r--r--  0 501    20      12044 Nov 25 19:59 CCMailSend-v1.30-windows-amd64.d/README.md
+-rw-r--r--  0 501    20       1105 Nov 25 19:59 CCMailSend-v1.30-windows-amd64.d/LICENSE.txt
 ```
 
 EOT
         echo "Do not forget to check checksums of the archives before using."
-        echo
-        echo "The first run of mailsend.exe may be blocked by Windows (Device Guard policy) because it is not code signed. Wait for a while and run it again, see the [FAQ](https://github.com/muquit/mailsend#windows-says-mailsendexe-was-blocked-by-device-guard-policy)."
         echo
         echo "Thanks."
     } > "$NOTES"

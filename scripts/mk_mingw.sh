@@ -1,11 +1,13 @@
 #!/bin/bash
 #
-# Cross-compile a static Windows mailsend.exe with MinGW-w64.
+# Cross-compile a static Windows CCMailSend.exe with MinGW-w64.
 #
 #   scripts/mk_mingw.sh [-32] <work dir>
 #
-# Without -32, a 64 bit mailsend.exe is built. With -32, a 32 bit
-# mailsend32.exe is built.
+# Without -32, a 64 bit CCMailSend.exe is built. With -32, a 32 bit
+# CCMailSend32.exe is built (rename it to CCMailSend.exe for use).
+# [ccmailsend] Markus Debus, created with the help of the AI assistant
+# Claude (Anthropic)
 #
 # <work dir> is where OpenSSL is downloaded, built and installed
 # (<work dir>/openssl-win64, or openssl-win32 with -32). If that directory
@@ -45,12 +47,12 @@ fi
 if [ $BITS = 32 ]; then
     DEFAULT_CROSS=i686-w64-mingw32-
     OSSL_TARGET=mingw
-    PROGNAME=mailsend32.exe
+    PROGNAME=CCMailSend32.exe
     APT_PKG=gcc-mingw-w64-i686
 else
     DEFAULT_CROSS=x86_64-w64-mingw32-
     OSSL_TARGET=mingw64
-    PROGNAME=mailsend.exe
+    PROGNAME=CCMailSend.exe
     APT_PKG=gcc-mingw-w64-x86-64
 fi
 

@@ -7,7 +7,7 @@ VPATH = @srcdir@
 top_srcdir = @top_srcdir@
 CC= @CC@
 DEFS= @DEFS@ -DUNIX
-PROGNAME= mailsend
+PROGNAME= ccmailsend
 INSTALL = @INSTALL@
 INSTALL_PROGRAM = @INSTALL_PROGRAM@
 INSTALL_DATA = @INSTALL_DATA@
@@ -88,8 +88,8 @@ help:
 	@echo "make usage   - generate doc/usage.md from mailsend -h"
 	@echo "make docs    - generate usage, README.md, ChangeLog.md, man page"
 	@echo "make deb     - create debian package"
-	@echo "make win64_mingw - cross compile mailsend.exe (64 bit) with MinGW-w64"
-	@echo "make win32_mingw - cross compile mailsend32.exe (32 bit) with MinGW-w64"
+	@echo "make win64_mingw - cross compile CCMailSend.exe (64 bit) with MinGW-w64"
+	@echo "make win32_mingw - cross compile CCMailSend32.exe (32 bit) with MinGW-w64"
 	@echo "make mingw       - build both, zip them, write VERSION and release_notes.md"
 	@echo "make release     - publish ./bin to GitHub with go-xbuild-go (after make mingw)"
 	@echo "                   OpenSSL is built once in MINGW_WORKDIR64=$(MINGW_WORKDIR64)"
@@ -157,6 +157,6 @@ clean:
 	+(cd libs/libmsock && make clean)
 	+(cd libs/libmutils && make clean)
 	+(cd libs/libsll && make clean)
-	rm -f *.o *~ core $(PROGNAME) mailsend.exe mailsend32.exe
+	rm -f *.o *~ core $(PROGNAME) mailsend CCMailSend.exe CCMailSend32.exe ccmailsend_res.o
 	rm -f bin/mailsend-*-windows-*.d.zip bin/mailsend-*-checksums.txt
 	-rmdir bin 2>/dev/null

@@ -23,6 +23,10 @@
 **                           next -attach, warnings for unused and duplicate
 **                           Content-IDs, created with the help of the AI
 **                           assistant Claude (Anthropic)
+**      m.debus@citro-computer.de  Dec-17-2026
+**                           [ccmailsend] renamed to CCMailSend v1.30 (based
+**                           on mailsend 1.20), created with the help of the
+**                           AI assistant Claude (Anthropic)
 */
 
 #define __MAIN__    1
@@ -189,7 +193,7 @@ static void usage(void)
             (char *) NULL
         };
     (void) printf("\n");
-    (void) printf(" Version: %.1024s\n\n",MAILSEND_VERSION);
+    (void) printf(" Version: %.1024s\n\n",MAILSEND_VERSION + 5);
     (void) printf(" Copyright: %.1024s\n\n",NO_SPAM_STATEMENT);
 #ifdef HAVE_OPENSSL
     (void) fprintf(stdout," (Compiled with OpenSSL version: %s)\n",
@@ -198,7 +202,7 @@ static void usage(void)
     (void) fprintf(stdout," (Not compiled with OpenSSL)\n");
 #endif /* HAVE_OPENSSL */
 
-    (void) printf(" usage: mailsend [options]\n");
+    (void) printf(" usage: CCMailSend [options]\n");
     (void) printf(" Where the options are:\n");
 
     for (p=options; *p != NULL; p++)
@@ -244,15 +248,15 @@ static void show_examplesX(void)
 (void) fprintf(stdout,
 " Show server info\n"
 " ================\n"
-" mailsend -v -info -port 587 -smtp smtp.gmail.com\n"
-" mailsend -v -info -ssl -port 465 -smtp smtp.gmail.com\n"
-" mailsend -v -info -smtp smtp.example.com -ct 2\n\n");
+" CCMailSend -v -info -port 587 -smtp smtp.gmail.com\n"
+" CCMailSend -v -info -ssl -port 465 -smtp smtp.gmail.com\n"
+" CCMailSend -v -info -smtp smtp.example.com -ct 2\n\n");
 
 (void) fprintf(stdout,
 " STARTTLS + AUTHENTICATION\n"
 " =========================\n");
 (void) fprintf(stdout,
-" mailsend -to user@gmail.com -from user@gmail.com\n"
+" CCMailSend -to user@gmail.com -from user@gmail.com\n"
 " -starttls -port 587 -auth\n"
 " -smtp smtp.gmail.com\n"
 " -sub test +cc +bc -v\n"
@@ -264,7 +268,7 @@ static void show_examplesX(void)
 " SSL + AUTHENTICATION\n"
 " ====================\n");
 (void) fprintf(stdout,
-" mailsend -to user@gmail.com -from user@gmail.com\n"
+" CCMailSend -to user@gmail.com -from user@gmail.com\n"
 " -ssl -port 465 -auth\n"
 " -smtp smtp.gmail.com\n"
 " -sub test +cc +bc -v\n"
@@ -278,7 +282,7 @@ static void show_examplesX(void)
 " Attachments\n"
 " ===========\n");
 (void) fprintf(stdout,
-" mailsend -f user@example.com -smtp 10.100.30.1\n"
+" CCMailSend -f user@example.com -smtp 10.100.30.1\n"
 "  -t user@example.com -sub test -attach \"file.txt,text/plain\"\n"
 "  -attach \"/usr/file.gif,image/gif\" -attach \"file.jpeg,image/jpg\"\n\n");
 
@@ -288,18 +292,18 @@ static void show_examplesX(void)
 " Note: you MUST have to give the attachment type in this case\n\n");
 
 (void) fprintf(stdout,
-" mailsend -f user@example.com -smtp 10.100.30.1\n"
+" CCMailSend -f user@example.com -smtp 10.100.30.1\n"
 "  -t user@example.com -sub test -attach \"file.txt,text/plain\"\n"
 "  -attach \"/usr/file.gif,image/gif,a,bar.gif\" -attach \"file.jpeg,image/jpg\"\n\n");
 
 
 (void) fprintf(stdout,
-" mailsend -f user@example.com -smtp 192.168.0.2\n"
+" CCMailSend -f user@example.com -smtp 192.168.0.2\n"
 "  -t user@example.com -sub test +cc +bc\n"
 "  -attach \"c:\\file.gif,image/gif\" -M \"Sending a GIF file\"\n\n");
 
 (void) fprintf(stdout,
-" mailsend -f user@example.com -smtp 192.168.0.2\n"
+" CCMailSend -f user@example.com -smtp 192.168.0.2\n"
 "  -t user@example.com -sub test +cc +bc -cs \"ISO-8859-1\"\n"
 "  -attach \"file2.txt,text/plain\"\n\n");
 
@@ -307,7 +311,7 @@ static void show_examplesX(void)
 " Inline Attachment\n"
 " =================\n");
     (void) fprintf(stdout,
-" mailsend -f user@example.com -d example.com -smtp 10.100.30.1\n"
+" CCMailSend -f user@example.com -d example.com -smtp 10.100.30.1\n"
 "  -t user@example.com -sub test -attach \"nf.jpg,image/jpeg,i\"\n"
 "  -M \"body line1: content disposition is inline\"\n"
 "  -M \"body line2: this is line2 of the body\"\n\n");
@@ -1627,7 +1631,7 @@ int main(int argc,char **argv)
 
             case 'V':
             {
-                log_stderr("mailsend Version: %.1024s\n",MAILSEND_VERSION);
+                log_stderr("Version: %.1024s\n",MAILSEND_VERSION + 5);
 #ifdef HAVE_OPENSSL
                 log_stderr("Compiled with OpenSSL: %s\n",
                                MS_OPENSSL_VERSION_TEXT);
