@@ -33,7 +33,7 @@ encrypted.
 | `-smime-thumbprint hex` | Windows: certificate and key from the Windows certificate store instead of `-smime-cert` (see below) |
 | `-smime-encrypt` | encrypt the mail (see [Encryption](#encryption-smime-encrypt)) |
 | `-smime-encrypt-cert file` | certificate(s) of the recipients for `-smime-encrypt`; give the option once per file |
-| `-smime-no-recip-check` | only warn if a recipient has no certificate |
+| `-smime-no-recip-check` | only warn if a recipient has no certificate or his certificate is not meant for encryption |
 
 The signing options are an error without `-smime-sign`, the encryption
 options without `-smime-encrypt`.
@@ -177,8 +177,8 @@ CCMailSend.exe ... -t customer@example.org -cc office@example.org ^
   and only warns (e.g. for a distribution list address).
 * **The sender** can read the mail in his sent items only if the mail is
   encrypted for him too: with `-smime-sign` the signer certificate is
-  added automatically; without signing, add your own certificate with
-  `-smime-encrypt-cert`.
+  added automatically (if its key usage allows encryption); without
+  signing, add your own certificate with `-smime-encrypt-cert`.
 * **Signed and encrypted:** the mail is signed first (clear-signed or
   opaque, as set) and the signed mail is encrypted, as Outlook and
   Thunderbird do it. Only encrypted (without `-smime-sign`) is possible as
@@ -189,8 +189,15 @@ CCMailSend.exe ... -t customer@example.org -cc office@example.org ^
   attachment `smime.p7m`. The headers (From, To, Subject ...) are not
   encrypted, as usual with S/MIME.
 * **Checks:** a recipient certificate that can not be read gives exit code
-  9, an expired one exit code 12. A certificate without keyEncipherment in
-  its key usage gives a warning.
+  9, an expired one exit code 12.
+* **Signature certificates:** some providers issue separate certificates
+  for signing and for encryption (e.g. qualified signature cards, the
+  "Volksverschlüsselung"). A signed mail of the recipient often contains
+  only his signature certificate. Its key usage has no "key encipherment"
+  ("Schlüsselverschlüsselung"), and the recipient can usually not decrypt
+  a mail encrypted for it. CCMailSend stops with exit code 15 and names
+  the certificate; ask the recipient for his encryption certificate.
+  `-smime-no-recip-check` sends anyway with a warning.
 * An encrypted mail can not be changed on the way, so transport rules that
   add a disclaimer can not break it (but they can not add the disclaimer
   either), and virus scanners on the way can not check the content.

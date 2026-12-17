@@ -1228,24 +1228,58 @@ static int prepare_recips(void)
                      "yet valid",sbuf);
             return(fail(MS_EXIT_SMIME_DATE,"S/MIME: recipient certificate expired"));
         }
+        /*
+        ** a certificate only for signatures (e.g. a separate signature
+        ** certificate): the recipient can usually not decrypt the mail
+        */
         if ((flags & EXFLAG_KUSAGE) &&
             !(X509_get_key_usage(x) & (KU_KEY_ENCIPHERMENT | KU_KEY_AGREEMENT)))
         {
-            log_stderr("Warning: S/MIME: the recipient certificate %s is not "
-                       "meant for encryption (key usage)\n",sbuf);
-            write_log("Warning: S/MIME: recipient certificate %s without "
-                      "keyEncipherment\n",sbuf);
+            if (g_smime_no_recip_check)
+            {
+                log_stderr("Warning: S/MIME: the recipient certificate %s is "
+                           "not meant for encryption (key usage)\n",sbuf);
+                write_log("Warning: S/MIME: recipient certificate %s without "
+                          "keyEncipherment\n",sbuf);
+            }
+            else
+            {
+                errorMsg("S/MIME: the recipient certificate %s is not meant "
+                         "for encryption (key usage without key encipherment, "
+                         "probably a signature certificate): the recipient "
+                         "could not read the mail. Ask for the encryption "
+                         "certificate, or use -smime-no-recip-check to send "
+                         "anyway",sbuf);
+                return(fail(MS_EXIT_SMIME_ENCRYPT,
+                            "S/MIME: recipient certificate not for encryption"));
+            }
         }
     }
 
-    /* the sender can read the mail in the sent items too */
+    /*
+    ** the sender can read the mail in the sent items too, if his signing
+    ** certificate can be used for encryption
+    */
     if (g_smime_sign && s_cert)
     {
-        X509
-            *dup = X509_dup(s_cert);
-        if (dup && !sk_X509_push(s_recips,dup))
-            X509_free(dup);
-        showVerbose("S/MIME: encrypt also for the sender (signing certificate)\n");
+        uint32_t
+            flags = X509_get_extension_flags(s_cert);
+        if ((flags & EXFLAG_KUSAGE) &&
+            !(X509_get_key_usage(s_cert) & (KU_KEY_ENCIPHERMENT | KU_KEY_AGREEMENT)))
+        {
+            showVerbose("S/MIME: the signing certificate is not meant for "
+                        "encryption, the mail is not encrypted for the sender\n");
+            write_log("S/MIME: signing certificate without keyEncipherment, "
+                      "not encrypted for the sender\n");
+        }
+        else
+        {
+            X509
+                *dup = X509_dup(s_cert);
+            if (dup && !sk_X509_push(s_recips,dup))
+                X509_free(dup);
+            showVerbose("S/MIME: encrypt also for the sender (signing certificate)\n");
+        }
     }
 
     /* every recipient needs a certificate, or he can not read the mail */

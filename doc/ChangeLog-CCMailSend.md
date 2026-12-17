@@ -17,6 +17,9 @@ mailsend versions are in [ChangeLog.md](ChangeLog.md).
   also together with `-smime-sign` (signed, then encrypted). Every
   recipient must have a certificate (`-smime-no-recip-check` only warns);
   with signing the sender is added so that he can read his sent items.
+  A recipient certificate that is not meant for encryption (key usage
+  without key encipherment, e.g. a separate signature certificate) stops
+  with exit code 15 as well.
 * New exit code 15: a recipient has no certificate, or encryption failed.
   The other exit codes are unchanged.
 * See [smime.md](smime.md).
